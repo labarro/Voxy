@@ -286,7 +286,7 @@ async function main() {
       .click();
     await b.waitForFunction(() => !document.fullscreenElement);
     await b
-      .getByRole("heading", { name: "Do seu jeito.", exact: true })
+      .getByRole("region", { name: "Prévia do personagem", exact: true })
       .waitFor();
     await b.locator('.avatar-studio[data-ready="true"]').waitFor();
     await a.evaluate(() => {

@@ -170,7 +170,7 @@ export class SocialAvatar {
         polygonOffsetUnits: -2,
       }),
     );
-    this.skinned(mouth(p), mouthMat).castShadow = false;
+    this.skinned(mouth(p, a.face), mouthMat).castShadow = false;
     // Hand frames: world-aligned at rest, origin in the palm.
     this.hands = [new HandRig(this.bones, "r"), new HandRig(this.bones, "l")];
     for (const rig of this.hands) {
@@ -490,6 +490,13 @@ export class SocialAvatar {
     this.held = kind ?? null;
   }
   // Point the person is paying attention to (someone talking, the TV...).
+  // Repeatable pose for pictures: no random phase, glances or blinks.
+  freeze() {
+    this.seed = 0;
+    this.glanceAt = Infinity;
+    this.blinkAt = Infinity;
+    this.mixer.setTime(0);
+  }
   setGaze(target?: T.Vector3) {
     this.gazeTarget = target;
   }
@@ -1501,7 +1508,7 @@ export class SocialAvatar {
       this.talkTarget,
       1 - Math.exp(-dt * 22),
     );
-    const base = a.face === "bright" ? 0.05 : a.face === "friendly" ? 0.018 : 0;
+    const base = a.face === "bright" ? 0.06 : 0;
     const laugh =
       emote === "laugh" ? 0.09 + Math.abs(Math.sin(t * 11)) * 0.09 : 0;
     const surprise = emote === "surprise" ? 0.2 : 0;

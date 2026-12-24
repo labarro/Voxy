@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   RotateCcw,
   Check,
@@ -13,7 +13,13 @@ import {
 import { avatar3dSchema } from "../../shared/validation";
 import type { Avatar3D } from "../../shared/types";
 import { defaultAvatar } from "../../shared/room3d";
-import { AvatarPreview } from "./AvatarPreview";
+import {
+  AvatarPreview,
+  type PreviewPose,
+  type PreviewView,
+  type Thumb,
+  type ThumbFrame,
+} from "./AvatarPreview";
 import { baseFor } from "./avatarParts";
 
 const skinColors = [
@@ -53,6 +59,41 @@ const categories = [
   { name: "Roupas", icon: Shirt },
   { name: "Acessórios", icon: Headphones },
   { name: "Cores", icon: Palette },
+];
+// Where each option is best seen, for its picture and for the live preview.
+const frames: Record<string, ThumbFrame> = {
+  Base: "body",
+  Corpo: "body",
+  Postura: "body",
+  Cabelo: "hair",
+  Roupa: "bust",
+  "Parte inferior": "legs",
+  Calçados: "feet",
+};
+const accessoryFrame = (id: string): ThumbFrame =>
+  id === "backpack"
+    ? "back"
+    : id === "bracelet"
+      ? "body"
+      : id === "necklace"
+        ? "bust"
+        : ["beanie", "cap", "hat", "headphones", "headset"].includes(id)
+          ? "hair"
+          : "face";
+const views: { id: PreviewView; name: string }[] = [
+  { id: "body", name: "Corpo" },
+  { id: "bust", name: "Busto" },
+  { id: "face", name: "Rosto" },
+  { id: "feet", name: "Pés" },
+];
+const poses: { id: PreviewPose; name: string }[] = [
+  { id: "idle", name: "Parado" },
+  { id: "walk", name: "Andando" },
+  { id: "sit", name: "Sentado" },
+  { id: "wave", name: "Acenar" },
+  { id: "drink", name: "Beber" },
+  { id: "dance", name: "Dançar" },
+  { id: "celebrate", name: "Comemorar" },
 ];
 function OptionArt({
   kind,
@@ -383,7 +424,9 @@ export default function AvatarCreator({
       ...value,
     })),
     [category, setCategory] = useState("Cabelo"),
-    [pose, setPose] = useState<"idle" | "walk" | "sit">("idle"),
+    [pose, setPose] = useState<PreviewPose>("idle"),
+    [view, setView] = useState<PreviewView>("body"),
+    [pictures, setPictures] = useState<Record<string, string>>({}),
     [reset, setReset] = useState(0),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
@@ -419,11 +462,34 @@ export default function AvatarCreator({
   const hair = draft.hairStyle ?? draft.hair,
     outfit = draft.outfitStyle ?? draft.outfit,
     accessory = draft.accessoryStyle ?? draft.accessory;
+  // Pictures follow the character: every visible option asks for its own.
+  const wanted = useRef<Thumb[]>([]);
+  wanted.current = [];
+  const picture = (
+    patch: Partial<Avatar3D>,
+    frame: ThumbFrame,
+  ): string | undefined => {
+    const appearance = { ...draft, ...patch },
+      key = frame + JSON.stringify(appearance);
+    if (!pictures[key]) wanted.current.push({ key, appearance, frame });
+    return pictures[key];
+  };
+  const art = (
+    url: string | undefined,
+    kind: string,
+    family: string,
+    color: string,
+  ) =>
+    url ? (
+      <img src={url} alt="" draggable={false} />
+    ) : (
+      <OptionArt kind={kind} family={family} color={color} />
+    );
   const options = (
     label: string,
     items: { id: string; name: string }[],
     selected: string,
-    change: (id: string) => void,
+    patch: (id: string) => Partial<Avatar3D>,
   ) => (
     <div className="creator-options" aria-label={label}>
       {items.map((item) => (
@@ -432,13 +498,14 @@ export default function AvatarCreator({
           key={item.id}
           aria-label={`${label} ${item.name}`}
           aria-pressed={item.id === selected}
-          onClick={() => change(item.id)}
+          onClick={() => edit(patch(item.id))}
         >
-          <OptionArt
-            kind={item.id}
-            family={label}
-            color={label === "Cabelo" ? draft.hairColor : draft.color}
-          />
+          {art(
+            picture(patch(item.id), frames[label] ?? "face"),
+            item.id,
+            label,
+            label === "Cabelo" ? draft.hairColor : draft.color,
+          )}
           <span>{item.name}</span>
           {selected === item.id && (
             <Check className="creator-chosen" size={14} />
@@ -447,24 +514,478 @@ export default function AvatarCreator({
       ))}
     </div>
   );
+  const controls = (
+    <section className="creator-controls">
+      <nav role="tablist" aria-label="Personalização">
+        {categories.map(({ name, icon: Icon }) => (
+          <button
+            type="button"
+            role="tab"
+            id={"creator-" + name}
+            aria-selected={category === name}
+            aria-controls="creator-panel"
+            key={name}
+            onClick={() => {
+              setCategory(name);
+              setView(
+                name === "Rosto" || name === "Cabelo"
+                  ? "face"
+                  : name === "Acessórios"
+                    ? "bust"
+                    : "body",
+              );
+            }}
+          >
+            <Icon size={18} />
+            <span>{name}</span>
+          </button>
+        ))}
+      </nav>
+      <div
+        className="creator-panel"
+        role="tabpanel"
+        id="creator-panel"
+        aria-labelledby={"creator-" + category}
+      >
+        <h3>{category}</h3>
+        {category === "Corpo" && (
+          <>
+            {options(
+              "Base",
+              [
+                { id: "m", name: "Masculina" },
+                { id: "f", name: "Feminina" },
+              ],
+              baseFor(draft),
+              (id) => ({ base: id as Avatar3D["base"] }),
+            )}
+            {options(
+              "Corpo",
+              [
+                { id: "classic", name: "Clássico" },
+                { id: "soft", name: "Arredondado" },
+                { id: "slim", name: "Esbelto" },
+                { id: "athletic", name: "Atlético" },
+              ],
+              draft.body ?? "classic",
+              (id) => ({ body: id as Avatar3D["body"] }),
+            )}
+            <label className="creator-slider">
+              Altura{" "}
+              <input
+                aria-label="Altura do personagem"
+                type="range"
+                min=".9"
+                max="1.1"
+                step=".01"
+                value={draft.height ?? 1}
+                onChange={(e) => edit({ height: +e.target.value })}
+              />
+            </label>
+            {options(
+              "Postura",
+              [
+                { id: "relaxed", name: "Relaxado" },
+                { id: "lively", name: "Animado" },
+                { id: "confident", name: "Confiante" },
+              ],
+              draft.idle ?? "relaxed",
+              (id) => ({ idle: id as Avatar3D["idle"] }),
+            )}
+            <Swatches
+              label="Tom de pele"
+              colors={skinColors}
+              value={draft.skin}
+              change={(skin) => edit({ skin })}
+            />
+          </>
+        )}
+        {category === "Rosto" && (
+          <>
+            {options(
+              "Expressão",
+              [
+                { id: "friendly", name: "Sorriso" },
+                { id: "calm", name: "Tranquilo" },
+                { id: "bright", name: "Radiante" },
+              ],
+              draft.face ?? "friendly",
+              (id) => ({ face: id as Avatar3D["face"] }),
+            )}
+            {options(
+              "Formato",
+              [
+                { id: "round", name: "Redondo" },
+                { id: "oval", name: "Oval" },
+                { id: "square", name: "Quadrado" },
+              ],
+              draft.headShape ?? "round",
+              (id) => ({ headShape: id as Avatar3D["headShape"] }),
+            )}
+            {options(
+              "Olhos",
+              [
+                { id: "round", name: "Redondos" },
+                { id: "almond", name: "Amendoados" },
+                { id: "sleepy", name: "Serenos" },
+              ],
+              draft.eyes ?? "round",
+              (id) => ({ eyes: id as Avatar3D["eyes"] }),
+            )}
+            {options(
+              "Sobrancelhas",
+              [
+                { id: "soft", name: "Suaves" },
+                { id: "bold", name: "Marcadas" },
+                { id: "arched", name: "Arqueadas" },
+              ],
+              draft.brows ?? "soft",
+              (id) => ({ brows: id as Avatar3D["brows"] }),
+            )}
+            {options(
+              "Nariz",
+              [
+                { id: "small", name: "Pequeno" },
+                { id: "round", name: "Redondo" },
+                { id: "wide", name: "Largo" },
+              ],
+              draft.nose ?? "small",
+              (id) => ({ nose: id as Avatar3D["nose"] }),
+            )}
+            {options(
+              "Barba",
+              [
+                { id: "none", name: "Sem barba" },
+                { id: "stubble", name: "Curta" },
+                { id: "beard", name: "Cheia" },
+                { id: "mustache", name: "Bigode" },
+              ],
+              draft.facialHair ?? "none",
+              (id) => ({ facialHair: id as Avatar3D["facialHair"] }),
+            )}
+          </>
+        )}
+        {category === "Cabelo" && (
+          <>
+            {options(
+              "Cabelo",
+              [
+                { id: "short", name: "Curto" },
+                { id: "crest", name: "Moicano" },
+                { id: "long", name: "Longo" },
+                { id: "bob", name: "Chanel" },
+                { id: "curly", name: "Cacheado" },
+                { id: "buzz", name: "Raspado" },
+                { id: "bald", name: "Sem cabelo" },
+                { id: "afro", name: "Afro" },
+                { id: "ponytail", name: "Rabo de cavalo" },
+                { id: "braids", name: "Tranças" },
+                { id: "wavy", name: "Ondulado" },
+                { id: "bun", name: "Preso" },
+              ],
+              hair,
+              (id) => ({
+                hairStyle: id as Avatar3D["hairStyle"],
+                hair:
+                  id === "long" ? "long" : id === "crest" ? "crest" : "short",
+              }),
+            )}
+            <Swatches
+              label="Cor do cabelo"
+              colors={hairColors}
+              value={draft.hairColor}
+              change={(hairColor) => edit({ hairColor })}
+            />
+            <Swatches
+              label="Mechas"
+              colors={hairColors}
+              value={draft.hairSecondary ?? draft.hairColor}
+              change={(hairSecondary) => edit({ hairSecondary })}
+            />
+            <button
+              type="button"
+              onClick={() => edit({ hairSecondary: undefined })}
+            >
+              Remover mechas
+            </button>
+          </>
+        )}
+        {category === "Roupas" && (
+          <>
+            {options(
+              "Roupa",
+              [
+                { id: "sweater", name: "Suéter" },
+                { id: "jacket", name: "Jaqueta" },
+                { id: "hoodie", name: "Moletom" },
+                { id: "tee", name: "Camiseta" },
+                { id: "shirt", name: "Camisa" },
+                { id: "coat", name: "Casaco" },
+                { id: "suit", name: "Social" },
+                { id: "varsity", name: "College" },
+              ],
+              outfit,
+              (id) => ({
+                outfitStyle: id as Avatar3D["outfitStyle"],
+                outfit: id === "jacket" ? "jacket" : "sweater",
+              }),
+            )}
+            <Swatches
+              label="Cor da roupa"
+              colors={clothingColors}
+              value={draft.color}
+              change={(color) => edit({ color })}
+            />
+            {options(
+              "Parte inferior",
+              [
+                { id: "trousers", name: "Calça" },
+                { id: "shorts", name: "Shorts" },
+                { id: "skirt", name: "Saia" },
+              ],
+              draft.bottom ?? "trousers",
+              (id) => ({ bottom: id as Avatar3D["bottom"] }),
+            )}
+            <Swatches
+              label="Cor da parte inferior"
+              colors={clothingColors}
+              value={draft.bottomColor ?? "#30394c"}
+              change={(bottomColor) => edit({ bottomColor })}
+            />
+            {options(
+              "Calçados",
+              [
+                { id: "sneakers", name: "Tênis" },
+                { id: "boots", name: "Botas" },
+                { id: "formal", name: "Sapatos" },
+              ],
+              draft.shoes ?? "sneakers",
+              (id) => ({ shoes: id as Avatar3D["shoes"] }),
+            )}
+            <Swatches
+              label="Cor do calçado"
+              colors={clothingColors}
+              value={draft.shoeColor ?? "#e5ded2"}
+              change={(shoeColor) => edit({ shoeColor })}
+            />
+          </>
+        )}
+        {category === "Acessórios" && (
+          <>
+            <p>
+              Combine peças. Chapéus, óculos e fones substituem peças do mesmo
+              grupo.
+            </p>
+            <div className="creator-options">
+              {(
+                [
+                  { id: "glasses", name: "Óculos" },
+                  { id: "sunglasses", name: "Óculos escuros" },
+                  { id: "headphones", name: "Fones" },
+                  { id: "headset", name: "Headset gamer" },
+                  { id: "beanie", name: "Gorro" },
+                  { id: "cap", name: "Boné" },
+                  { id: "hat", name: "Chapéu" },
+                  { id: "earrings", name: "Argolas" },
+                  { id: "necklace", name: "Colar" },
+                  { id: "bracelet", name: "Pulseira" },
+                  { id: "backpack", name: "Mochila" },
+                ] as const
+              ).map((item) => {
+                const active = (draft.accessories ?? [accessory]).includes(
+                  item.id as any,
+                );
+                const group = ["glasses", "sunglasses"].includes(item.id)
+                  ? ["glasses", "sunglasses"]
+                  : ["headphones", "headset"].includes(item.id)
+                    ? ["headphones", "headset"]
+                    : ["beanie", "cap", "hat"].includes(item.id)
+                      ? ["beanie", "cap", "hat"]
+                      : [item.id];
+                const others = (draft.accessories ?? [accessory]).filter(
+                  (x) => x !== "none" && !group.includes(x),
+                );
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-label={"Acessório " + item.name}
+                    aria-pressed={active}
+                    onClick={() => {
+                      edit({
+                        accessories: (active
+                          ? others
+                          : [...others, item.id]) as Avatar3D["accessories"],
+                        accessoryStyle:
+                          item.id === "headphones" ? "headphones" : "none",
+                        accessory:
+                          item.id === "headphones" ? "headphones" : "none",
+                      });
+                    }}
+                  >
+                    {art(
+                      picture(
+                        {
+                          accessories: [
+                            ...others,
+                            item.id,
+                          ] as Avatar3D["accessories"],
+                        },
+                        accessoryFrame(item.id),
+                      ),
+                      item.id,
+                      "Acessório",
+                      draft.color,
+                    )}
+                    <span>{item.name}</span>
+                    {active && <Check className="creator-chosen" size={14} />}
+                  </button>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                edit({
+                  accessories: [],
+                  accessory: "none",
+                  accessoryStyle: "none",
+                })
+              }
+            >
+              Remover acessórios
+            </button>
+          </>
+        )}
+        {category === "Cores" && (
+          <>
+            <label className="creator-slider">
+              Altura{" "}
+              <input
+                aria-label="Altura do personagem"
+                type="range"
+                min=".9"
+                max="1.1"
+                step=".01"
+                value={draft.height ?? 1}
+                onChange={(e) => edit({ height: +e.target.value })}
+              />
+            </label>
+            {options(
+              "Postura",
+              [
+                { id: "relaxed", name: "Relaxado" },
+                { id: "lively", name: "Animado" },
+                { id: "confident", name: "Confiante" },
+              ],
+              draft.idle ?? "relaxed",
+              (id) => ({ idle: id as Avatar3D["idle"] }),
+            )}
+            <Swatches
+              label="Tom de pele"
+              colors={skinColors}
+              value={draft.skin}
+              change={(skin) => edit({ skin })}
+            />
+            <Swatches
+              label="Cor do cabelo"
+              colors={hairColors}
+              value={draft.hairColor}
+              change={(hairColor) => edit({ hairColor })}
+            />
+            <Swatches
+              label="Mechas"
+              colors={hairColors}
+              value={draft.hairSecondary ?? draft.hairColor}
+              change={(hairSecondary) => edit({ hairSecondary })}
+            />
+            <button
+              type="button"
+              onClick={() => edit({ hairSecondary: undefined })}
+            >
+              Remover mechas
+            </button>
+            <Swatches
+              label="Cor da roupa"
+              colors={clothingColors}
+              value={draft.color}
+              change={(color) => edit({ color })}
+            />
+            {options(
+              "Parte inferior",
+              [
+                { id: "trousers", name: "Calça" },
+                { id: "shorts", name: "Shorts" },
+                { id: "skirt", name: "Saia" },
+              ],
+              draft.bottom ?? "trousers",
+              (id) => ({ bottom: id as Avatar3D["bottom"] }),
+            )}
+            <Swatches
+              label="Cor da parte inferior"
+              colors={clothingColors}
+              value={draft.bottomColor ?? "#30394c"}
+              change={(bottomColor) => edit({ bottomColor })}
+            />
+            {options(
+              "Calçados",
+              [
+                { id: "sneakers", name: "Tênis" },
+                { id: "boots", name: "Botas" },
+                { id: "formal", name: "Sapatos" },
+              ],
+              draft.shoes ?? "sneakers",
+              (id) => ({ shoes: id as Avatar3D["shoes"] }),
+            )}
+            <Swatches
+              label="Cor do calçado"
+              colors={clothingColors}
+              value={draft.shoeColor ?? "#e5ded2"}
+              change={(shoeColor) => edit({ shoeColor })}
+            />
+          </>
+        )}
+      </div>
+    </section>
+  );
+  const queue = wanted.current;
   return (
     <div className="avatar-creator">
-      <div className="creator-intro">
-        <div>
-          <h2>Do seu jeito.</h2>
-          <p>Um personagem para encontrar a sua turma.</p>
-        </div>
-        <span>Preview ao vivo</span>
-      </div>
       <div className="creator-workspace">
         <section className="creator-preview" aria-label="Prévia do personagem">
           <div className="creator-name">
             <strong>{name}</strong>
             <span>Seu personagem no Voxy</span>
           </div>
-          <AvatarPreview appearance={draft} pose={pose} reset={reset} />
+          <AvatarPreview
+            appearance={draft}
+            pose={pose}
+            reset={reset}
+            view={view}
+            thumbs={queue}
+            onThumb={(key, url) =>
+              setPictures((all) => {
+                const entries = Object.entries(all);
+                // Bounded cache: old looks are redrawn if they come back.
+                return Object.fromEntries([...entries.slice(-160), [key, url]]);
+              })
+            }
+          />
           <div className="creator-preview-tools">
-            <span>Arraste para girar</span>
+            {views.map((item) => (
+              <button
+                type="button"
+                key={item.id}
+                aria-label={"Enquadrar " + item.name.toLowerCase()}
+                aria-pressed={view === item.id}
+                onClick={() => {
+                  setView(item.id);
+                  setReset((v) => v + 1);
+                }}
+              >
+                {item.name}
+              </button>
+            ))}
             <button
               type="button"
               aria-label="Reposicionar preview"
@@ -474,446 +995,22 @@ export default function AvatarCreator({
             </button>
           </div>
           <div className="creator-poses" aria-label="Testar animação">
-            {[
-              { id: "idle", name: "Parado" },
-              { id: "walk", name: "Andando" },
-              { id: "sit", name: "Sentado" },
-            ].map((item) => (
+            {poses.map((item) => (
               <button
                 type="button"
                 key={item.id}
                 aria-pressed={pose === item.id}
-                onClick={() => setPose(item.id as typeof pose)}
+                onClick={() => {
+                  setPose(item.id);
+                  if (item.id !== "idle" && view !== "body") setView("body");
+                }}
               >
                 {item.name}
               </button>
             ))}
           </div>
         </section>
-        <section className="creator-controls">
-          <nav role="tablist" aria-label="Personalização">
-            {categories.map(({ name, icon: Icon }) => (
-              <button
-                type="button"
-                role="tab"
-                id={"creator-" + name}
-                aria-selected={category === name}
-                aria-controls="creator-panel"
-                key={name}
-                onClick={() => setCategory(name)}
-              >
-                <Icon size={18} />
-                <span>{name}</span>
-              </button>
-            ))}
-          </nav>
-          <div
-            className="creator-panel"
-            role="tabpanel"
-            id="creator-panel"
-            aria-labelledby={"creator-" + category}
-          >
-            <h3>{category}</h3>
-            {category === "Corpo" && (
-              <>
-                {options(
-                  "Base",
-                  [
-                    { id: "m", name: "Masculina" },
-                    { id: "f", name: "Feminina" },
-                  ],
-                  baseFor(draft),
-                  (id) => edit({ base: id as Avatar3D["base"] }),
-                )}
-                {options(
-                  "Corpo",
-                  [
-                    { id: "classic", name: "Clássico" },
-                    { id: "soft", name: "Arredondado" },
-                    { id: "slim", name: "Esbelto" },
-                    { id: "athletic", name: "Atlético" },
-                  ],
-                  draft.body ?? "classic",
-                  (id) => edit({ body: id as Avatar3D["body"] }),
-                )}
-                <label className="creator-slider">
-                  Altura{" "}
-                  <input
-                    aria-label="Altura do personagem"
-                    type="range"
-                    min=".9"
-                    max="1.1"
-                    step=".01"
-                    value={draft.height ?? 1}
-                    onChange={(e) => edit({ height: +e.target.value })}
-                  />
-                </label>
-                {options(
-                  "Postura",
-                  [
-                    { id: "relaxed", name: "Relaxado" },
-                    { id: "lively", name: "Animado" },
-                    { id: "confident", name: "Confiante" },
-                  ],
-                  draft.idle ?? "relaxed",
-                  (id) => edit({ idle: id as Avatar3D["idle"] }),
-                )}
-                <Swatches
-                  label="Tom de pele"
-                  colors={skinColors}
-                  value={draft.skin}
-                  change={(skin) => edit({ skin })}
-                />
-              </>
-            )}
-            {category === "Rosto" && (
-              <>
-                {options(
-                  "Expressão",
-                  [
-                    { id: "friendly", name: "Sorriso" },
-                    { id: "calm", name: "Tranquilo" },
-                    { id: "bright", name: "Radiante" },
-                  ],
-                  draft.face ?? "friendly",
-                  (id) => edit({ face: id as Avatar3D["face"] }),
-                )}
-                {options(
-                  "Formato",
-                  [
-                    { id: "round", name: "Redondo" },
-                    { id: "oval", name: "Oval" },
-                    { id: "square", name: "Quadrado" },
-                  ],
-                  draft.headShape ?? "round",
-                  (id) => edit({ headShape: id as Avatar3D["headShape"] }),
-                )}
-                {options(
-                  "Olhos",
-                  [
-                    { id: "round", name: "Redondos" },
-                    { id: "almond", name: "Amendoados" },
-                    { id: "sleepy", name: "Serenos" },
-                  ],
-                  draft.eyes ?? "round",
-                  (id) => edit({ eyes: id as Avatar3D["eyes"] }),
-                )}
-                {options(
-                  "Sobrancelhas",
-                  [
-                    { id: "soft", name: "Suaves" },
-                    { id: "bold", name: "Marcadas" },
-                    { id: "arched", name: "Arqueadas" },
-                  ],
-                  draft.brows ?? "soft",
-                  (id) => edit({ brows: id as Avatar3D["brows"] }),
-                )}
-                {options(
-                  "Nariz",
-                  [
-                    { id: "small", name: "Pequeno" },
-                    { id: "round", name: "Redondo" },
-                    { id: "wide", name: "Largo" },
-                  ],
-                  draft.nose ?? "small",
-                  (id) => edit({ nose: id as Avatar3D["nose"] }),
-                )}
-                {options(
-                  "Barba",
-                  [
-                    { id: "none", name: "Sem barba" },
-                    { id: "stubble", name: "Curta" },
-                    { id: "beard", name: "Cheia" },
-                    { id: "mustache", name: "Bigode" },
-                  ],
-                  draft.facialHair ?? "none",
-                  (id) => edit({ facialHair: id as Avatar3D["facialHair"] }),
-                )}
-              </>
-            )}
-            {category === "Cabelo" && (
-              <>
-                {options(
-                  "Cabelo",
-                  [
-                    { id: "short", name: "Curto" },
-                    { id: "crest", name: "Moicano" },
-                    { id: "long", name: "Longo" },
-                    { id: "bob", name: "Chanel" },
-                    { id: "curly", name: "Cacheado" },
-                    { id: "buzz", name: "Raspado" },
-                    { id: "bald", name: "Sem cabelo" },
-                    { id: "afro", name: "Afro" },
-                    { id: "ponytail", name: "Rabo de cavalo" },
-                    { id: "braids", name: "Tranças" },
-                    { id: "wavy", name: "Ondulado" },
-                    { id: "bun", name: "Preso" },
-                  ],
-                  hair,
-                  (id) =>
-                    edit({
-                      hairStyle: id as Avatar3D["hairStyle"],
-                      hair:
-                        id === "long"
-                          ? "long"
-                          : id === "crest"
-                            ? "crest"
-                            : "short",
-                    }),
-                )}
-                <Swatches
-                  label="Cor do cabelo"
-                  colors={hairColors}
-                  value={draft.hairColor}
-                  change={(hairColor) => edit({ hairColor })}
-                />
-                <Swatches
-                  label="Mechas"
-                  colors={hairColors}
-                  value={draft.hairSecondary ?? draft.hairColor}
-                  change={(hairSecondary) => edit({ hairSecondary })}
-                />
-                <button
-                  type="button"
-                  onClick={() => edit({ hairSecondary: undefined })}
-                >
-                  Remover mechas
-                </button>
-              </>
-            )}
-            {category === "Roupas" && (
-              <>
-                {options(
-                  "Roupa",
-                  [
-                    { id: "sweater", name: "Suéter" },
-                    { id: "jacket", name: "Jaqueta" },
-                    { id: "hoodie", name: "Moletom" },
-                    { id: "tee", name: "Camiseta" },
-                    { id: "shirt", name: "Camisa" },
-                    { id: "coat", name: "Casaco" },
-                    { id: "suit", name: "Social" },
-                    { id: "varsity", name: "College" },
-                  ],
-                  outfit,
-                  (id) =>
-                    edit({
-                      outfitStyle: id as Avatar3D["outfitStyle"],
-                      outfit: id === "jacket" ? "jacket" : "sweater",
-                    }),
-                )}
-                <Swatches
-                  label="Cor da roupa"
-                  colors={clothingColors}
-                  value={draft.color}
-                  change={(color) => edit({ color })}
-                />
-                {options(
-                  "Parte inferior",
-                  [
-                    { id: "trousers", name: "Calça" },
-                    { id: "shorts", name: "Shorts" },
-                    { id: "skirt", name: "Saia" },
-                  ],
-                  draft.bottom ?? "trousers",
-                  (id) => edit({ bottom: id as Avatar3D["bottom"] }),
-                )}
-                <Swatches
-                  label="Cor da parte inferior"
-                  colors={clothingColors}
-                  value={draft.bottomColor ?? "#30394c"}
-                  change={(bottomColor) => edit({ bottomColor })}
-                />
-                {options(
-                  "Calçados",
-                  [
-                    { id: "sneakers", name: "Tênis" },
-                    { id: "boots", name: "Botas" },
-                    { id: "formal", name: "Sapatos" },
-                  ],
-                  draft.shoes ?? "sneakers",
-                  (id) => edit({ shoes: id as Avatar3D["shoes"] }),
-                )}
-                <Swatches
-                  label="Cor do calçado"
-                  colors={clothingColors}
-                  value={draft.shoeColor ?? "#e5ded2"}
-                  change={(shoeColor) => edit({ shoeColor })}
-                />
-              </>
-            )}
-            {category === "Acessórios" && (
-              <>
-                <p>
-                  Combine peças. Chapéus, óculos e fones substituem peças do
-                  mesmo grupo.
-                </p>
-                <div className="creator-options">
-                  {(
-                    [
-                      { id: "glasses", name: "Óculos" },
-                      { id: "sunglasses", name: "Óculos escuros" },
-                      { id: "headphones", name: "Fones" },
-                      { id: "headset", name: "Headset gamer" },
-                      { id: "beanie", name: "Gorro" },
-                      { id: "cap", name: "Boné" },
-                      { id: "hat", name: "Chapéu" },
-                      { id: "earrings", name: "Argolas" },
-                      { id: "necklace", name: "Colar" },
-                      { id: "bracelet", name: "Pulseira" },
-                      { id: "backpack", name: "Mochila" },
-                    ] as const
-                  ).map((item) => {
-                    const active = (draft.accessories ?? [accessory]).includes(
-                      item.id as any,
-                    );
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        aria-label={"Acessório " + item.name}
-                        aria-pressed={active}
-                        onClick={() => {
-                          const group = ["glasses", "sunglasses"].includes(
-                            item.id,
-                          )
-                            ? ["glasses", "sunglasses"]
-                            : ["headphones", "headset"].includes(item.id)
-                              ? ["headphones", "headset"]
-                              : ["beanie", "cap", "hat"].includes(item.id)
-                                ? ["beanie", "cap", "hat"]
-                                : [item.id];
-                          const next = (
-                            draft.accessories ?? [accessory]
-                          ).filter((x) => x !== "none" && !group.includes(x));
-                          edit({
-                            accessories: (active
-                              ? next
-                              : [...next, item.id]) as Avatar3D["accessories"],
-                            accessoryStyle:
-                              item.id === "headphones" ? "headphones" : "none",
-                            accessory:
-                              item.id === "headphones" ? "headphones" : "none",
-                          });
-                        }}
-                      >
-                        <OptionArt
-                          kind={item.id}
-                          family="Acessório"
-                          color={draft.color}
-                        />
-                        <span>{item.name}</span>
-                        {active && (
-                          <Check className="creator-chosen" size={14} />
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-                <button
-                  type="button"
-                  onClick={() =>
-                    edit({
-                      accessories: [],
-                      accessory: "none",
-                      accessoryStyle: "none",
-                    })
-                  }
-                >
-                  Remover acessórios
-                </button>
-              </>
-            )}
-            {category === "Cores" && (
-              <>
-                <label className="creator-slider">
-                  Altura{" "}
-                  <input
-                    aria-label="Altura do personagem"
-                    type="range"
-                    min=".9"
-                    max="1.1"
-                    step=".01"
-                    value={draft.height ?? 1}
-                    onChange={(e) => edit({ height: +e.target.value })}
-                  />
-                </label>
-                {options(
-                  "Postura",
-                  [
-                    { id: "relaxed", name: "Relaxado" },
-                    { id: "lively", name: "Animado" },
-                    { id: "confident", name: "Confiante" },
-                  ],
-                  draft.idle ?? "relaxed",
-                  (id) => edit({ idle: id as Avatar3D["idle"] }),
-                )}
-                <Swatches
-                  label="Tom de pele"
-                  colors={skinColors}
-                  value={draft.skin}
-                  change={(skin) => edit({ skin })}
-                />
-                <Swatches
-                  label="Cor do cabelo"
-                  colors={hairColors}
-                  value={draft.hairColor}
-                  change={(hairColor) => edit({ hairColor })}
-                />
-                <Swatches
-                  label="Mechas"
-                  colors={hairColors}
-                  value={draft.hairSecondary ?? draft.hairColor}
-                  change={(hairSecondary) => edit({ hairSecondary })}
-                />
-                <button
-                  type="button"
-                  onClick={() => edit({ hairSecondary: undefined })}
-                >
-                  Remover mechas
-                </button>
-                <Swatches
-                  label="Cor da roupa"
-                  colors={clothingColors}
-                  value={draft.color}
-                  change={(color) => edit({ color })}
-                />
-                {options(
-                  "Parte inferior",
-                  [
-                    { id: "trousers", name: "Calça" },
-                    { id: "shorts", name: "Shorts" },
-                    { id: "skirt", name: "Saia" },
-                  ],
-                  draft.bottom ?? "trousers",
-                  (id) => edit({ bottom: id as Avatar3D["bottom"] }),
-                )}
-                <Swatches
-                  label="Cor da parte inferior"
-                  colors={clothingColors}
-                  value={draft.bottomColor ?? "#30394c"}
-                  change={(bottomColor) => edit({ bottomColor })}
-                />
-                {options(
-                  "Calçados",
-                  [
-                    { id: "sneakers", name: "Tênis" },
-                    { id: "boots", name: "Botas" },
-                    { id: "formal", name: "Sapatos" },
-                  ],
-                  draft.shoes ?? "sneakers",
-                  (id) => edit({ shoes: id as Avatar3D["shoes"] }),
-                )}
-                <Swatches
-                  label="Cor do calçado"
-                  colors={clothingColors}
-                  value={draft.shoeColor ?? "#e5ded2"}
-                  change={(shoeColor) => edit({ shoeColor })}
-                />
-              </>
-            )}
-          </div>
-        </section>
+        {controls}
       </div>
       {presets.length > 0 && (
         <div className="creator-presets" aria-label="Visuais salvos">

@@ -411,7 +411,7 @@ export function garments(p: Prepared, a: Avatar3D) {
   function closedCover(i: number) {
     return topField(i) < -0.012 || (!!innerField && innerField(i) < -0.012);
   }
-  return { parts, body: nosed(p, hidden, a.nose) };
+  return { parts, body: sculpted(p, hidden, a.nose, a.face ?? "friendly") };
 }
 
 // Cloth below the hips hangs as one tube: it bridges the space between the
@@ -461,9 +461,42 @@ function crotch(p: Prepared) {
 }
 
 // Nose shape: a local deformation of the face around the nose tip.
-function nosed(p: Prepared, g: T.BufferGeometry, nose: Avatar3D["nose"]) {
-  if (!nose || nose === "small") return g;
-  return cached(p, `nose:${nose}:${g.uuid}`, () => {
+// Resting expression: raises the corners of the mouth, and relaxes the frown
+// sculpted into the masculine head. `v` is in the rest pose, in metres.
+function express(p: Prepared, v: T.Vector3, face: Avatar3D["face"]) {
+  const smile = face === "bright" ? 0.0078 : face === "calm" ? 0.0018 : 0.005,
+    x = Math.abs(v.x),
+    dy = v.y - p.mouth.y;
+  if (v.z > p.mouth.z - 0.06 && Math.abs(dy) < 0.05) {
+    const corner =
+      T.MathUtils.smoothstep(x, 0.006, 0.026) *
+      (1 - T.MathUtils.smoothstep(x, 0.032, 0.056)) *
+      Math.exp(-((dy / 0.017) ** 2));
+    v.x += Math.sign(v.x) * smile * 0.45 * corner;
+    v.y += smile * corner;
+    v.z -= smile * 0.4 * corner;
+    // Cheeks follow a wider smile.
+    const cheek =
+      Math.exp(-(((x - 0.04) / 0.014) ** 2)) *
+      Math.exp(-(((dy - 0.028) / 0.014) ** 2));
+    v.z += smile * 0.3 * cheek;
+  }
+  if (p.base === "m") {
+    const up = v.y - p.eyeL.y;
+    if (up > 0 && up < 0.06 && v.z > p.eyeL.z - 0.03)
+      v.y +=
+        0.0052 *
+        Math.exp(-((x / 0.02) ** 2)) *
+        Math.exp(-(((up - 0.019) / 0.013) ** 2));
+  }
+}
+function sculpted(
+  p: Prepared,
+  g: T.BufferGeometry,
+  nose: Avatar3D["nose"],
+  face: Avatar3D["face"],
+) {
+  return cached(p, `face:${nose ?? "small"}:${face}:${g.uuid}`, () => {
     const out = g.clone(),
       count = p.world.length / 3,
       tip = new T.Vector3(0, 0, -Infinity),
@@ -482,10 +515,13 @@ function nosed(p: Prepared, g: T.BufferGeometry, nose: Avatar3D["nose"]) {
       inv = p.body.matrixWorld.clone().invert();
     for (let i = 0; i < count; i++) {
       v.fromArray(p.world, i * 3);
-      const d = v.distanceTo(tip);
-      if (d > 0.05) continue;
-      const k = Math.exp(-((d / 0.017) ** 2));
-      if (nose === "wide") {
+      if (v.y < p.mouth.y - 0.06) continue;
+      const d = v.distanceTo(tip),
+        k = d > 0.05 ? 0 : Math.exp(-((d / 0.017) ** 2));
+      express(p, v, face);
+      if (!nose || nose === "small") {
+        // The sculpted nose of the base mesh.
+      } else if (nose === "wide") {
         v.x += Math.sign(v.x) * Math.min(0.0075, Math.abs(v.x) * 0.55) * k;
         v.z -= 0.0015 * k;
       } else {
@@ -1349,6 +1385,29 @@ export function facialHair(p: Prepared, a: Avatar3D): Part[] {
   ];
 }
 
+// Height of the face surface in front of a point (Gaussian average of the
+// nearby skin vertices).
+function faceSurface(p: Prepared) {
+  const near: number[] = [];
+  for (let i = 0; i < p.world.length / 3; i++)
+    if (
+      Math.abs(p.world[i * 3]) < 0.09 &&
+      Math.abs(p.world[i * 3 + 1] - p.browY) < 0.05 &&
+      p.world[i * 3 + 2] > p.headCenter.z + 0.02
+    )
+      near.push(i);
+  return (x: number, y: number) => {
+    let sum = 0,
+      weight = 0;
+    for (const i of near) {
+      const d = (p.world[i * 3] - x) ** 2 + (p.world[i * 3 + 1] - y) ** 2,
+        w = Math.exp(-d / 0.0045 ** 2);
+      sum += w * p.world[i * 3 + 2];
+      weight += w;
+    }
+    return weight > 1e-6 ? sum / weight : undefined;
+  };
+}
 export function brows(p: Prepared, a: Avatar3D): Part {
   const kind = a.brows ?? "soft";
   const geometry = cached(p, `brows:${kind}`, () => {
@@ -1365,7 +1424,7 @@ export function brows(p: Prepared, a: Avatar3D): Part {
         // The masculine head sculpts a frown: lift it further.
         v.y +=
           Math.max(0, 1 - Math.abs(v.x) / 0.045) *
-          (p.base === "m" ? 0.0075 : 0.0035);
+          (p.base === "m" ? 0.0105 : 0.0035);
         pos.setXYZ(i, v.x, v.y, v.z);
       }
     }
@@ -1375,8 +1434,40 @@ export function brows(p: Prepared, a: Avatar3D): Part {
       for (let i = 0; i < pos.count; i++) {
         v.fromBufferAttribute(pos, i);
         const t = Math.abs(v.x) / 0.05;
-        v.y += Math.sin(Math.min(1, t) * Math.PI) * 0.004;
+        v.y += Math.sin(Math.min(1, t) * Math.PI) * 0.0055;
         pos.setXYZ(i, v.x, v.y, v.z);
+      }
+    }
+    // Keep the hairs on the skin: the finer brows were modelled for the other
+    // head and used to end up buried in the masculine one.
+    {
+      const pos = g.getAttribute("position"),
+        surface = faceSurface(p),
+        lashes = p.eyeL.y + 0.0145,
+        v = new T.Vector3();
+      let low = Infinity,
+        high = -Infinity;
+      for (let i = 0; i < pos.count; i++)
+        if (pos.getY(i) > lashes) {
+          low = Math.min(low, pos.getY(i));
+          high = Math.max(high, pos.getY(i));
+        }
+      const middle = (low + high) / 2;
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i);
+        if (v.y <= lashes) {
+          // The same mesh carries lashes fitted to the feminine eyelids.
+          if (p.base === "m") pos.setXYZ(i, v.x, v.y, p.headCenter.z);
+          continue;
+        }
+        if (p.base === "m") {
+          v.y = middle + (v.y - middle) * (kind === "bold" ? 0.85 : 0.62);
+          v.y -= 0.0065;
+          pos.setY(i, v.y);
+        }
+        const z = surface(v.x, v.y);
+        if (z !== undefined)
+          pos.setZ(i, T.MathUtils.clamp(v.z, z + 0.0018, z + 0.0045));
       }
     }
     const browBone = bone(p, "voxy_brow");
@@ -1391,7 +1482,9 @@ export function brows(p: Prepared, a: Avatar3D): Part {
     );
     return out;
   });
-  const color = new T.Color(a.hairColor).multiplyScalar(0.75);
+  const color = new T.Color(a.hairColor).multiplyScalar(
+    kind === "bold" ? 0.75 : 1.05,
+  );
   return {
     geometry,
     color: `#${color.getHexString()}`,
@@ -1427,8 +1520,8 @@ export function eyes(p: Prepared): T.BufferGeometry {
 
 // Mouth interior: a strip on the lip line, top row on the head and bottom row
 // on the jaw. Closed it has no area; opening the jaw reveals it.
-export function mouth(p: Prepared) {
-  return cached(p, "mouth", () => {
+export function mouth(p: Prepared, face: Avatar3D["face"] = "friendly") {
+  return cached(p, `mouth:${face}`, () => {
     const cols = 9,
       rows = 3,
       half = 0.026;
@@ -1467,6 +1560,7 @@ export function mouth(p: Prepared) {
           s.normal,
           0.0012,
         );
+        express(p, v, face);
         v.applyMatrix4(inv);
         position.push(v.x, v.y, v.z);
         uv.push(t, r / (rows - 1));

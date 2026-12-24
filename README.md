@@ -6,9 +6,24 @@
 
 ### Converse. Mostre. Fique por perto.
 
+## Novidades na versão 1.8.0 em preparação — Acabamento
+
+Código em preparação: **1.8.0**. Última publicação confirmada: **1.7.0**. Saída do build: `release/1.8.0/`.
+
+A 1.8.0 refina a experiência 3D da 1.7.0 sem mudar regras de jogos, voz, rede ou hospedagem.
+
+- **Personagens:** mãos orientadas que seguram cartas, peças, taco e bebidas; pés apoiados; transições suaves; olhar limitado para quem fala ou para a tela compartilhada. Ao sentar, os joelhos passam da borda do assento em qualquer altura.
+- **Criador:** palco maior com luz de estúdio e sombras, vistas Corpo/Busto/Rosto/Pés, sete poses e miniaturas do seu próprio personagem em cada opção. Aparências salvas continuam válidas.
+- **Xadrez, truco e sinuca:** mesas, posturas, câmera e placares refeitos. Regras, física e sincronização continuam as mesmas.
+- **Bebidas:** lata, garrafa e caneca redesenhadas, sem marcas comerciais, encostando na boca ao beber.
+- **Ambientes:** fogo animado e céu corrigido no Rooftop, paredes iluminadas e feixe suave no Cinema, teto visível no Lounge, tapetes redesenhados.
+- **Interface:** aviso de amizade com o nome de quem enviou e o botão **Ver amigos**; textos que quebravam no painel de perfil e no volume individual.
+
+**Compatibilidade:** o host 1.8.0 aceita clientes 1.7.0. Atualize todos para que as mesas e as posições fiquem iguais para cada pessoa. **Problemas conhecidos:** sem aceleração gráfica o 3D continua pesado (use a qualidade Baixo); a barra do sobretudo ainda é rígida em alguns passos. Detalhes: [Salas 3D](SALAS-3D.md) · [Jogos sociais](JOGOS-SOCIAIS.md) · [Validação da 1.8.0](TESTING.md#voxy-180--acabamento) · [Capturas antes e depois](evidence/3d-1.8). Testes feitos na mesma máquina com mídia sintética; não substituem homologação entre computadores diferentes.
+
 ## Novidades na versão 1.7.0 publicada — Social Polish
 
-Código e última publicação confirmada: **1.7.0**. O [workflow de release](https://github.com/labarro/Voxy/actions/runs/45282534302) concluiu testes, geração, assinatura do catálogo, teste do executável empacotado e publicação; os cinco arquivos públicos, hashes, assinatura Ed25519, notas e endpoint de atualização foram conferidos. [Baixar a 1.7.0](https://github.com/labarro/Voxy/releases/tag/v1.7.0) · [Evidência da publicação](evidence/publication-1.7.0.json). Saída do build: `release/1.7.0/`.
+Última publicação confirmada: **1.7.0**. O [workflow de release](https://github.com/labarro/Voxy/actions/runs/45282534302) concluiu testes, geração, assinatura do catálogo, teste do executável empacotado e publicação; os cinco arquivos públicos, hashes, assinatura Ed25519, notas e endpoint de atualização foram conferidos. [Baixar a 1.7.0](https://github.com/labarro/Voxy/releases/tag/v1.7.0) · [Evidência da publicação](evidence/publication-1.7.0.json). Saída do build: `release/1.7.0/`.
 
 A 1.7.0 corrige o lobby de transmissões, reformula a aba Amigos, adiciona GIF animado ao perfil e alinha a barra lateral, sobre a 1.6.0 Electron. Voz, PTT, webcam, sinalização, hospedagem, DMs, salas 3D e minijogos continuam os mesmos.
 
@@ -67,12 +82,12 @@ O host deixa de atualizar jogos sem partidas; medidores param de publicar nívei
 Voz, chat e compartilhamento de tela para o seu grupo de amigos.<br />
 Um aplicativo desktop para Windows, com mídia P2P e sala hospedada no seu computador.
 
-![Versão 1.7.0](https://img.shields.io/badge/vers%C3%A3o-1.7.0-9b8cff?style=flat-square)
+![Versão 1.8.0](https://img.shields.io/badge/vers%C3%A3o-1.8.0-9b8cff?style=flat-square)
 ![Windows 10 e 11 x64](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-4389e8?style=flat-square)
 ![WebRTC P2P](https://img.shields.io/badge/WebRTC-P2P-68d6b1?style=flat-square)
 ![Até 10 participantes](https://img.shields.io/badge/at%C3%A9-10%20participantes-c9233c?style=flat-square)
 
-[⬇ Baixar Voxy 1.5.0](https://github.com/labarro/Voxy/releases/download/v1.5.0/Voxy-Setup-1.5.0-x64.exe) · [Instalar e conectar](INSTALACAO-E-CONEXAO.md) · [Atualizar o Voxy](GUIA-DE-ATUALIZACAO.md) · [Desenvolvimento](#desenvolvimento) · [Documentação](#documentação)
+[⬇ Baixar Voxy 1.7.0](https://github.com/labarro/Voxy/releases/download/v1.7.0/Voxy-Setup-1.7.0-x64.exe) · [Instalar e conectar](INSTALACAO-E-CONEXAO.md) · [Atualizar o Voxy](GUIA-DE-ATUALIZACAO.md) · [Desenvolvimento](#desenvolvimento) · [Documentação](#documentação)
 
 </div>
 

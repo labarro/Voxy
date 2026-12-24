@@ -1,4 +1,40 @@
 {
+  "1.8.0": {
+    "date": "2026-12-24",
+    "title": "Acabamento — personagens naturais, mesas refeitas e ambientes com nova luz",
+    "items": [
+      "Avatares e animações: mãos seguram de verdade cartas, peças, taco e bebidas; pés firmes no chão e postura natural em pé, sentado e nas mesas.",
+      "Ambientes 3D: Lounge, Cinema e Rooftop com iluminação revisada, fogo animado e tapetes redesenhados.",
+      "Xadrez, truco e sinuca: mesas e enquadramento refeitos, com as mesmas regras.",
+      "Interações sociais: bebidas com modelos novos, encostando na boca ao beber.",
+      "Interface: criador de personagens com palco maior, poses e miniaturas do seu próprio personagem.",
+      "Correções: canelas e pés não atravessam mais assentos e piso.",
+      "Desempenho: mesmos limites de FPS da 1.7.0 na GPU testada, com um pouco mais de geometria por quadro.",
+      "Problemas conhecidos: sem placa de vídeo o 3D continua pesado (use a qualidade Baixo); partes do sobretudo ainda são rígidas em alguns passos."
+    ],
+    "features": [
+      "Interface: criador com vistas Corpo, Busto, Rosto e Pés, sete poses de prévia, giro, zoom e luz de estúdio com sombras.",
+      "Interface: cada opção do criador mostra uma miniatura do seu personagem usando aquela opção.",
+      "Avatares e animações: o olhar acompanha quem está falando ou a tela compartilhada, dentro de um limite natural.",
+      "Ambientes 3D: fogo animado no Rooftop, feixe suave do projetor e luz nas paredes do Cinema."
+    ],
+    "improvements": [
+      "Avatares e animações: transições suaves entre andar, sentar, jogar e beber; os últimos passos até a cadeira são caminhados, sem teleporte.",
+      "Avatares e animações: sentar no chão agora dobra os joelhos com as solas apoiadas.",
+      "Xadrez, truco e sinuca: no xadrez só o braço da jogada se move e volta ao repouso; no truco as cartas ficam em leque na mão, com distribuição e jogada animadas; na sinuca as duas mãos ficam no taco.",
+      "Xadrez, truco e sinuca: barras de placar mais finas e câmera das mesas mais próxima.",
+      "Interações sociais: lata, garrafa e caneca redesenhadas, sem marcas comerciais.",
+      "Ambientes 3D: teto do Lounge visível e paredes do Cinema iluminadas.",
+      "Interface: o aviso de solicitação de amizade diz quem enviou e abre a aba Amigos."
+    ],
+    "fixes": [
+      "Avatares e animações: canelas atravessavam poltronas, sofás e pufes, principalmente em personagens mais baixos.",
+      "Avatares e animações: expressões, sobrancelhas finas, chapéus, brincos e moicano que não apareciam, flutuavam ou ficavam cortados.",
+      "Xadrez, truco e sinuca: a mão ficava longe da peça durante a jogada de xadrez.",
+      "Ambientes 3D: um disco escuro aparecia no céu do Rooftop.",
+      "Interface: textos quebravam em duas linhas no painel do seu perfil e no volume individual."
+    ]
+  },
   "1.7.0": {
     "date": "2026-11-23",
     "title": "Social Polish — transmissões sob escolha, Amigos renovado e perfis animados",

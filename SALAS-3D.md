@@ -1,4 +1,16 @@
-# Salas 3D · Voxy 1.6.0 (3D Overhaul)
+# Salas 3D · Voxy 1.8.0
+
+## Revisão 1.8.0
+
+- **Poses:** a animação de base passa por apoio dos pés, inclinação do tronco, pernas, olhar e braços, nessa ordem. As mãos têm orientação própria e pegada por objeto (carta, peça, taco, lata, garrafa, caneca). Trocas de atividade são misturadas, e os pés não descem abaixo do piso durante a troca.
+- **Assentos:** `seatFront` em `src/shared/room3d.ts` guarda a borda de cada estofado; o quadril avança o necessário para o joelho passar dela. Os últimos passos até a cadeira são caminhados.
+- **Olhar:** cabeça e pescoço seguem quem fala ou a tela compartilhada dentro de limites anatômicos.
+- **Criador:** palco de estúdio, vistas Corpo/Busto/Rosto/Pés, poses de prévia e miniaturas renderizadas com o personagem atual.
+- **Ambientes:** `glow.ts` reúne as chamas, o feixe do projetor e a luz de parede. O alcance da câmera cobre toda a cúpula do Rooftop.
+
+Regras, voz e protocolo não mudaram. O host 1.8.0 ainda aceita as posições de aproximação das mesas enviadas por clientes 1.7.0.
+
+## Base 1.6.0 (3D Overhaul)
 
 A 1.6.0 reformula toda a experiência tridimensional sobre a base Electron 1.5.0: personagens, ambientes, iluminação, câmera, sinuca e uma nova área de bar. Voz por proximidade, compartilhamento/TV, webcam, Truco, xadrez e a sincronização pelo host continuam os mesmos mecanismos. **Host e participantes precisam estar na 1.6.0**: o layout (bar e banquetas), os campos novos da pose (`held`, emotes `drink`/`toast`) e a Bola 8 são validados no host; clientes antigos não desenham as bebidas nem as 16 bolas.
 

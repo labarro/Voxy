@@ -1,0 +1,57 @@
+{
+  "label": "1.8.0",
+  "measuredAt": "2026-12-24T04:37:16.227Z",
+  "results": [
+    {
+      "quality": "low",
+      "frames": 92,
+      "fps": 22.987931336061415,
+      "renderCpuMs": 1.644565217439895,
+      "drawCalls": 300,
+      "triangles": 316714,
+      "geometries": 174,
+      "textures": 53,
+      "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5060 Ti (0x00002D04) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "viewport": "1024x600",
+      "avatars": 10,
+      "afterDispose": {
+        "geometries": 0,
+        "textures": 0
+      }
+    },
+    {
+      "quality": "medium",
+      "frames": 151,
+      "fps": 37.7490562735791,
+      "renderCpuMs": 1.6410596025799284,
+      "drawCalls": 364.19867549668874,
+      "triangles": 387479.0728476821,
+      "geometries": 206,
+      "textures": 58,
+      "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5060 Ti (0x00002D04) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "viewport": "1024x600",
+      "avatars": 10,
+      "afterDispose": {
+        "geometries": 0,
+        "textures": 0
+      }
+    },
+    {
+      "quality": "high",
+      "frames": 219,
+      "fps": 54.733579925981424,
+      "renderCpuMs": 1.369863013732651,
+      "drawCalls": 344.2648401826484,
+      "triangles": 365506.3561643836,
+      "geometries": 206,
+      "textures": 58,
+      "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5060 Ti (0x00002D04) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "viewport": "1024x600",
+      "avatars": 10,
+      "afterDispose": {
+        "geometries": 0,
+        "textures": 0
+      }
+    }
+  ]
+}

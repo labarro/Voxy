@@ -1,4 +1,8 @@
-# Jogos sociais · Voxy 1.4.1
+# Jogos sociais · Voxy 1.8.0
+
+**Na 1.8.0** mudou só a apresentação: mesas de xadrez e truco menores com pedestal, cartas em leque na mão, distribuição e jogadas animadas, no xadrez apenas o braço da jogada em movimento, as duas mãos no taco da sinuca, câmera mais próxima e placares mais finos. As regras abaixo não mudaram.
+
+## Requisitos
 
 Atualize o host e todos os participantes para 1.4.1. Lounge e Rooftop têm mesas físicas de sinuca, Truco e xadrez. Use os botões da sala para caminhar até uma mesa, ou aproxime-se e pressione **E**. Assentos de jogos são reservados pelo host; os parceiros do Truco ficam frente a frente. Espectadores podem circular e conversar por proximidade.
 

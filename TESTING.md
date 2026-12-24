@@ -1,5 +1,32 @@
 # Validação do Voxy
 
+## Voxy 1.8.0 — Acabamento
+
+Sobre a 1.7.0 publicada. Clientes Electron reais em loopback, host real, perfis isolados e mídia sintética, tudo em uma máquina (RTX 5060 Ti). Não substitui homologação entre computadores, com microfones físicos ou GPUs integradas.
+
+**Passaram no código final:** `npm test` (105), `npm run build`, `test:ux`, `test:controls`, `test:ptt`, `test:microphone`, `test:gallery`, `test:system`, `test:social`, `test:audio`, `test:calls`, `test:ui`, `test:media`, `test:desktop`, `test:capture`, `test:rooms3d`, `test:rooms3d:app`, `test:games:social`, `tests/room3d.overhaul.app.ts`, `tests/socialPolish.app.ts`, o novo `tests/creator.app.ts` e partidas completas de xadrez (dois clientes), truco (quatro), Rotação 7 e Bola 8 (dois).
+
+**Novos:** `tests/tableMotion.test.ts` (mãos e tempos das mesas), `tests/creator.app.ts` (cada opção precisa gerar imagem diferente, com controle de repetibilidade) e `tests/lab` (poses com relógio controlado; `npx tsx tests/lab/lab.ts <roteiro.json> <pasta>`).
+
+**Testes ajustados:**
+- `test:social`, `test:audio`, `test:desktop` e `test:rooms3d` já falhavam na 1.7.0 intacta, porque usavam textos e posições de controles anteriores. Seguem agora a interface atual, com as mesmas verificações.
+- `tests/pool.app.match.ts` compara os dois clientes depois que convergem; a igualdade completa continua exigida.
+- `test:capture` falhou uma vez em paralelo com outras janelas ("Fonte não está mais disponível") e passou em todas as execuções isoladas; rode-o sozinho.
+
+**Desempenho 1.7.0 → 1.8.0** (dez avatares, 1024×600, GPU):
+
+| Nível | FPS | CPU por quadro | Draw calls | Triângulos |
+|---|---|---|---|---|
+| Baixo (teto 24) | 23,0 → 23,0 | 1,47 → 1,64 ms | 262 → 300 | 283 mil → 317 mil |
+| Médio (teto 40) | 37,7 → 37,7 | 1,50 → 1,64 ms | 315 → 364 | 345 mil → 387 mil |
+| Alto (teto 60) | 54,7 → 54,7 | 1,35 → 1,37 ms | 298 → 344 | 324 mil → 366 mil |
+
+O cálculo das poses de dez pessoas subiu de cerca de 0,20 para 0,86 ms por quadro (paradas) e de 0,18 para 0,49 ms (sentadas). Ao sair, geometrias e texturas voltam a zero. No aplicativo (uma pessoa, uma execução por versão, feita pouco antes dos últimos ajustes de assento e interface): Home 570 → 568 MiB, voz 629 → 635 MiB, sala 3D 868 → 828 MiB, depois de cinco ciclos de entrar e sair 814 → 806 MiB; CPU na sala 3D perto de 4% nas duas. Diferenças de RAM dessa ordem estão dentro da variação entre execuções. Renderização por software não foi medida de novo.
+
+**Capturas:** `evidence/3d-1.8/before` e `after`, com os mesmos roteiros. As de mesas, poses e bebidas em `before` são da 1.7.0; as `env-*` foram feitas logo antes da nova iluminação, já com os tapetes rebaixados da 1.8.0. `after/app` vem do aplicativo real.
+
+**Pendências:** GPUs integradas, dez pessoas reais, computadores distintos pela VPN e instalação NSIS sobre uma instalação pessoal.
+
 ## Voxy 1.7.0 — Social Polish
 
 Sobre a 1.6.0 publicada (`aeba654`). Validação com **três instâncias Electron reais** (Ana, Bruno e Carla; perfis isolados por `VOXY_DATA_DIR`), host real em loopback, captura de tela real do Windows via `desktopCapturer` e GIFs sintéticos gerados no teste. Não substitui homologação entre computadores distintos pela VPN, GPUs diferentes ou GIFs do mundo real.

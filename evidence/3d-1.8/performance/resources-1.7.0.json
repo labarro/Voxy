@@ -1,0 +1,475 @@
+{
+  "label": "bench",
+  "syntheticDevices": true,
+  "scope": "all Electron app.getAppMetrics processes, working set sum, CPU percent per Electron, sum GPU engine counters (not whole adapter utilization)",
+  "results": [
+    {
+      "scenario": "home",
+      "samples": [
+        {
+          "ramMiB": 569.59375,
+          "privateMiB": 290.7578125,
+          "cpu": 0,
+          "gpuEngineSum": 0,
+          "processes": 6
+        },
+        {
+          "ramMiB": 569.77734375,
+          "privateMiB": 290.7734375,
+          "cpu": 0.013983685320721048,
+          "gpuEngineSum": 0,
+          "processes": 6
+        },
+        {
+          "ramMiB": 569.87109375,
+          "privateMiB": 291.125,
+          "cpu": 0.018883785220122063,
+          "gpuEngineSum": 0,
+          "processes": 6
+        },
+        {
+          "ramMiB": 569.67578125,
+          "privateMiB": 290.7890625,
+          "cpu": 0.010907894677010276,
+          "gpuEngineSum": 0,
+          "processes": 6
+        },
+        {
+          "ramMiB": 569.87109375,
+          "privateMiB": 290.8125,
+          "cpu": 0.04462845882931421,
+          "gpuEngineSum": 0,
+          "processes": 6
+        },
+        {
+          "ramMiB": 570.01171875,
+          "privateMiB": 291.06640625,
+          "cpu": 0.008285635695730353,
+          "gpuEngineSum": 0,
+          "processes": 6
+        }
+      ],
+      "renderer": {
+        "canvases": 0,
+        "webgl": 0,
+        "heap": 10000000
+      }
+    },
+    {
+      "scenario": "server",
+      "samples": [
+        {
+          "ramMiB": 585.84765625,
+          "privateMiB": 412.4765625,
+          "cpu": 0.6265302539207146,
+          "gpuEngineSum": 0,
+          "processes": 6
+        },
+        {
+          "ramMiB": 586.1875,
+          "privateMiB": 412.8125,
+          "cpu": 0.014151912621876307,
+          "gpuEngineSum": 0,
+          "processes": 6
+        },
+        {
+          "ramMiB": 582.43359375,
+          "privateMiB": 399.65234375,
+          "cpu": 0.018226699814350975,
+          "gpuEngineSum": 0,
+          "processes": 6
+        },
+        {
+          "ramMiB": 582.4375,
+          "privateMiB": 399.65234375,
+          "cpu": 0.008663278319007789,
+          "gpuEngineSum": 0,
+          "processes": 6
+        },
+        {
+          "ramMiB": 576.5234375,
+          "privateMiB": 393.84765625,
+          "cpu": 0.018473014401378208,
+          "gpuEngineSum": 0,
+          "processes": 6
+        },
+        {
+          "ramMiB": 574.62109375,
+          "privateMiB": 391.43359375,
+          "cpu": 0.014433270387035377,
+          "gpuEngineSum": 0,
+          "processes": 6
+        }
+      ],
+      "renderer": {
+        "canvases": 0,
+        "webgl": 0,
+        "heap": 10000000
+      }
+    },
+    {
+      "scenario": "voice",
+      "samples": [
+        {
+          "ramMiB": 610.36328125,
+          "privateMiB": 433.1015625,
+          "cpu": 2.4494655765909608,
+          "gpuEngineSum": 5,
+          "processes": 6
+        },
+        {
+          "ramMiB": 615.2265625,
+          "privateMiB": 437.97265625,
+          "cpu": 3.591170547932326,
+          "gpuEngineSum": 4,
+          "processes": 6
+        },
+        {
+          "ramMiB": 621.609375,
+          "privateMiB": 359.88671875,
+          "cpu": 3.1552835191715487,
+          "gpuEngineSum": 0,
+          "processes": 6
+        },
+        {
+          "ramMiB": 624.61328125,
+          "privateMiB": 362.5,
+          "cpu": 1.521146643858599,
+          "gpuEngineSum": 2,
+          "processes": 6
+        },
+        {
+          "ramMiB": 629.484375,
+          "privateMiB": 362.05078125,
+          "cpu": 2.4533477431075803,
+          "gpuEngineSum": 3,
+          "processes": 6
+        },
+        {
+          "ramMiB": 628.734375,
+          "privateMiB": 363.91015625,
+          "cpu": 1.2420619415097374,
+          "gpuEngineSum": 5,
+          "processes": 6
+        }
+      ],
+      "renderer": {
+        "canvases": 0,
+        "webgl": 0,
+        "heap": 10000000
+      }
+    },
+    {
+      "scenario": "minimized",
+      "samples": [
+        {
+          "ramMiB": 633.1328125,
+          "privateMiB": 369.46875,
+          "cpu": 0.9948300110979905,
+          "gpuEngineSum": 0,
+          "processes": 6
+        },
+        {
+          "ramMiB": 633.203125,
+          "privateMiB": 369.4765625,
+          "cpu": 0.20204656453554992,
+          "gpuEngineSum": 0,
+          "processes": 6
+        },
+        {
+          "ramMiB": 633.328125,
+          "privateMiB": 369.7265625,
+          "cpu": 0.18673757187453466,
+          "gpuEngineSum": 0,
+          "processes": 6
+        },
+        {
+          "ramMiB": 599.6796875,
+          "privateMiB": 334.96875,
+          "cpu": 0.48242539618669444,
+          "gpuEngineSum": 0,
+          "processes": 6
+        },
+        {
+          "ramMiB": 599.7421875,
+          "privateMiB": 334.96875,
+          "cpu": 0.21941669858960183,
+          "gpuEngineSum": 0,
+          "processes": 6
+        },
+        {
+          "ramMiB": 598.7109375,
+          "privateMiB": 333.875,
+          "cpu": 0.18026096956696425,
+          "gpuEngineSum": 0,
+          "processes": 6
+        }
+      ],
+      "renderer": {
+        "canvases": 0,
+        "webgl": 0,
+        "heap": 10000000
+      }
+    },
+    {
+      "scenario": "room3d",
+      "samples": [
+        {
+          "ramMiB": 920.96484375,
+          "privateMiB": 879.58984375,
+          "cpu": 5.904698922124232,
+          "gpuEngineSum": 3,
+          "processes": 6
+        },
+        {
+          "ramMiB": 892.97265625,
+          "privateMiB": 795.59375,
+          "cpu": 4.045915980046744,
+          "gpuEngineSum": 5,
+          "processes": 6
+        },
+        {
+          "ramMiB": 868.234375,
+          "privateMiB": 739.58984375,
+          "cpu": 4.07437320417189,
+          "gpuEngineSum": 3,
+          "processes": 6
+        },
+        {
+          "ramMiB": 868.2265625,
+          "privateMiB": 729.421875,
+          "cpu": 3.633545993061567,
+          "gpuEngineSum": 3,
+          "processes": 6
+        },
+        {
+          "ramMiB": 865.12109375,
+          "privateMiB": 720.1875,
+          "cpu": 4.047159370763543,
+          "gpuEngineSum": 3,
+          "processes": 6
+        },
+        {
+          "ramMiB": 867.53125,
+          "privateMiB": 722.75,
+          "cpu": 3.663299665881711,
+          "gpuEngineSum": 4,
+          "processes": 6
+        }
+      ],
+      "renderer": {
+        "canvases": 1,
+        "webgl": 1,
+        "heap": 10000000
+      }
+    },
+    {
+      "scenario": "after3d",
+      "samples": [
+        {
+          "ramMiB": 705.640625,
+          "privateMiB": 576.15234375,
+          "cpu": 3.755704147342763,
+          "gpuEngineSum": 4,
+          "processes": 6
+        },
+        {
+          "ramMiB": 707.671875,
+          "privateMiB": 520.48828125,
+          "cpu": 3.1400303784284618,
+          "gpuEngineSum": 3,
+          "processes": 6
+        },
+        {
+          "ramMiB": 706.8046875,
+          "privateMiB": 477.13671875,
+          "cpu": 3.7704168258282027,
+          "gpuEngineSum": 2,
+          "processes": 6
+        },
+        {
+          "ramMiB": 670.38671875,
+          "privateMiB": 407.00390625,
+          "cpu": 3.35933346820173,
+          "gpuEngineSum": 3,
+          "processes": 6
+        },
+        {
+          "ramMiB": 671.99609375,
+          "privateMiB": 406.95703125,
+          "cpu": 3.6879518806836464,
+          "gpuEngineSum": 5,
+          "processes": 6
+        },
+        {
+          "ramMiB": 672.2578125,
+          "privateMiB": 407.3203125,
+          "cpu": 3.4213498699987817,
+          "gpuEngineSum": 3,
+          "processes": 6
+        }
+      ],
+      "renderer": {
+        "canvases": 0,
+        "webgl": 0,
+        "heap": 10000000
+      }
+    },
+    {
+      "scenario": "sharing",
+      "samples": [
+        {
+          "ramMiB": 745.30859375,
+          "privateMiB": 545.0234375,
+          "cpu": 5.846711334895198,
+          "gpuEngineSum": 5,
+          "processes": 6
+        },
+        {
+          "ramMiB": 745.34765625,
+          "privateMiB": 519.10546875,
+          "cpu": 4.15033292937471,
+          "gpuEngineSum": 4,
+          "processes": 6
+        },
+        {
+          "ramMiB": 723.73046875,
+          "privateMiB": 480.06640625,
+          "cpu": 4.364080968977078,
+          "gpuEngineSum": 2,
+          "processes": 6
+        },
+        {
+          "ramMiB": 721,
+          "privateMiB": 452.296875,
+          "cpu": 4.6721540494936615,
+          "gpuEngineSum": 3,
+          "processes": 6
+        },
+        {
+          "ramMiB": 717.79296875,
+          "privateMiB": 445.73828125,
+          "cpu": 4.263292443357562,
+          "gpuEngineSum": 5,
+          "processes": 6
+        },
+        {
+          "ramMiB": 715.41796875,
+          "privateMiB": 442.83984375,
+          "cpu": 4.612360795696284,
+          "gpuEngineSum": 5,
+          "processes": 6
+        }
+      ],
+      "renderer": {
+        "canvases": 0,
+        "webgl": 0,
+        "heap": 10000000
+      }
+    },
+    {
+      "scenario": "camera",
+      "samples": [
+        {
+          "ramMiB": 721.1171875,
+          "privateMiB": 493.8046875,
+          "cpu": 2.5675771600170827,
+          "gpuEngineSum": 2,
+          "processes": 6
+        },
+        {
+          "ramMiB": 720.6796875,
+          "privateMiB": 471.4921875,
+          "cpu": 0.735715483275351,
+          "gpuEngineSum": 2,
+          "processes": 6
+        },
+        {
+          "ramMiB": 713.05859375,
+          "privateMiB": 416.27734375,
+          "cpu": 0.7810513251295418,
+          "gpuEngineSum": 2,
+          "processes": 6
+        },
+        {
+          "ramMiB": 709.33984375,
+          "privateMiB": 405.546875,
+          "cpu": 0.7071491943366146,
+          "gpuEngineSum": 1,
+          "processes": 6
+        },
+        {
+          "ramMiB": 705.16015625,
+          "privateMiB": 383.234375,
+          "cpu": 0.7537345640679044,
+          "gpuEngineSum": 1,
+          "processes": 6
+        },
+        {
+          "ramMiB": 705.19921875,
+          "privateMiB": 383.2265625,
+          "cpu": 0.752396988336184,
+          "gpuEngineSum": 2,
+          "processes": 6
+        }
+      ],
+      "renderer": {
+        "canvases": 0,
+        "webgl": 0,
+        "heap": 10000000
+      }
+    },
+    {
+      "scenario": "after5cycles",
+      "samples": [
+        {
+          "ramMiB": 1039.06640625,
+          "privateMiB": 1137.86328125,
+          "cpu": 6.334746639672916,
+          "gpuEngineSum": 0,
+          "processes": 6
+        },
+        {
+          "ramMiB": 961.3125,
+          "privateMiB": 883.8671875,
+          "cpu": 0.20021353441359468,
+          "gpuEngineSum": 0,
+          "processes": 6
+        },
+        {
+          "ramMiB": 961.1875,
+          "privateMiB": 883.8671875,
+          "cpu": 0.1938898840707184,
+          "gpuEngineSum": 0,
+          "processes": 6
+        },
+        {
+          "ramMiB": 959.81640625,
+          "privateMiB": 882.65234375,
+          "cpu": 0.19964243400404355,
+          "gpuEngineSum": 0,
+          "processes": 6
+        },
+        {
+          "ramMiB": 816.5234375,
+          "privateMiB": 735.84765625,
+          "cpu": 0.5231853716001492,
+          "gpuEngineSum": 0,
+          "processes": 6
+        },
+        {
+          "ramMiB": 814.25390625,
+          "privateMiB": 733.53125,
+          "cpu": 0.3031933757771681,
+          "gpuEngineSum": 0,
+          "processes": 6
+        }
+      ],
+      "renderer": {
+        "canvases": 0,
+        "webgl": 0,
+        "heap": 10000000
+      }
+    }
+  ]
+}

@@ -829,14 +829,25 @@ function skirt(p: Prepared, kind: "skirt" | "coat" = "skirt") {
         i,
         round(pos.getX(i)) * (rx + ease) * flare,
         top - t * length,
-        round(pos.getZ(i)) * (rz + ease + 0.008) * flare,
+        round(pos.getZ(i)) *
+          (rz + ease + 0.008 + (coat && pos.getZ(i) > 0 ? 0.022 : 0)) *
+          flare,
       );
     }
     g.computeVertexNormals();
     const origin = new T.Vector3(0, 0, pelvis.z);
     const out = rigidSkinned(p, g, origin, (w) => {
       const t = T.MathUtils.clamp((top - w.y) / length, 0, 1);
-      const follow = 0.97 * T.MathUtils.smoothstep(t, 0.08, coat ? 0.42 : 0.5),
+      // The front leaves with the raised thigh from the hip crease down; the
+      // back hangs from the waist.
+      const front = coat ? T.MathUtils.smoothstep(w.z, -0.02, 0.08) : 0,
+        follow =
+          0.97 *
+          T.MathUtils.smoothstep(
+            t,
+            0.08 - front * 0.1,
+            (coat ? 0.42 : 0.5) - front * 0.14,
+          ),
         left = T.MathUtils.smoothstep(w.x, -0.07, 0.07);
       return [
         [bone(p, "pelvis"), 1 - follow],

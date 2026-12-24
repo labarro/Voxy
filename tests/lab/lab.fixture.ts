@@ -16,6 +16,7 @@ import { tableSeat, tableCamera } from "../../src/shared/gameTables";
 import {
   defaultAvatar,
   seatBack,
+  seatFront,
   seatHeight,
   seats,
 } from "../../src/shared/room3d";
@@ -236,6 +237,7 @@ w.lab = {
             !!p.cue,
             undefined,
             seatBack(seat),
+            seatFront(seat),
           );
         }
       },

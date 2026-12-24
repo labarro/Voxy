@@ -4,6 +4,7 @@ import {
   defaultAvatar,
   nearBar,
   seatBack,
+  seatFront,
   seatHeight,
   seats,
   spawnPose,
@@ -1432,6 +1433,7 @@ export class SocialScene {
               ? chessMotion(chess, Number(pose.seat.split("-")[1]), chessClock)
               : undefined,
         seatBack(pose.seat ? this.seatIndex.get(pose.seat) : undefined),
+        seatFront(pose.seat ? this.seatIndex.get(pose.seat) : undefined),
       );
       model.seat = pose.seat;
       const tagY =

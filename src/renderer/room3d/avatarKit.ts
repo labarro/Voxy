@@ -58,6 +58,8 @@ export type Prepared = {
   speeds: { walk: number; jog: number };
   sitHeight: number;
   sitBack: number;
+  /** Horizontal distance from the hips to the knees while seated. */
+  sitReach: number;
   cache: Map<string, unknown>;
   skinIndex: T.BufferAttribute;
   skinWeight: T.BufferAttribute;
@@ -323,6 +325,7 @@ function prepare(
     speeds: { walk: 1.3, jog: 3.2 },
     sitHeight: 0.46,
     sitBack: 0,
+    sitReach: 0.4,
     cache: new Map(),
     skinIndex,
     skinWeight,
@@ -491,6 +494,7 @@ function measure(p: Prepared) {
     pelvis.getWorldPosition(v);
     p.sitHeight = Math.min(hip.y, knee.y) - 0.075;
     p.sitBack = v.z;
+    p.sitReach = knee.z - v.z;
     action.stop();
   }
   mixer.stopAllAction();

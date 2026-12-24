@@ -653,6 +653,7 @@ export class SocialAvatar {
     carryCue = false,
     table?: TableMotion,
     seatBack = 0.04,
+    seatFront?: number,
   ) {
     this.time += dt;
     const alpha = 1 - Math.exp(-dt * 10);
@@ -779,7 +780,14 @@ export class SocialAvatar {
       this.seated * (seatHeight - sitHeight) +
         this.floor * (0.02 - sitHeight) -
         (poolRig ? 0.07 : 0),
-      this.seated * (-this.p.sitBack * this.scale - seatBack),
+      this.seated *
+        (Math.max(
+          -seatBack,
+          seatFront === undefined
+            ? -Infinity
+            : seatFront + 0.07 - this.p.sitReach * this.scale,
+        ) -
+          this.p.sitBack * this.scale),
     );
     if (style === "lively" && !poolRig)
       this.body.position.y -=
@@ -787,7 +795,7 @@ export class SocialAvatar {
     this.group.getWorldQuaternion(this.facing);
     this.rig.updateMatrixWorld(true);
     // ----- feet: planted before the torso moves, solved after it
-    const feet = this.footTargets(poolRig, seatHeight, h);
+    const feet = this.footTargets(poolRig, seatHeight, h, seatFront);
     // ----- torso
     const breathing = Math.sin(wave * 1.35) * 0.008;
     this.lean = ease(this.lean, poolRig ? 1.08 : table ? 0.08 : 0, 9);
@@ -797,19 +805,7 @@ export class SocialAvatar {
       this.dir(1, 0, 0),
       breathing - (style === "confident" ? 0.07 * this.stand : 0),
     );
-    if (floorSit || this.floor > 0.02)
-      for (const s of ["l", "r"]) {
-        this.rotateWorld(
-          this.bone(`calf_${s}`),
-          this.dir(1, 0, 0),
-          -1.2 * this.floor,
-        );
-        this.rotateWorld(
-          this.bone(`thigh_${s}`),
-          this.dir(0, 1, 0),
-          (s === "l" ? 0.15 : -0.15) * this.floor,
-        );
-      }
+
     // ----- hands: fingers first, because contact points depend on them
     this.cigarette.visible =
       emote === "smoke" && showSmoke && !poolRig && !table;
@@ -881,6 +877,7 @@ export class SocialAvatar {
         b.quaternion.slerp(this.from[i], 1 - k),
       );
       pelvis.lerp(this.fromBody, 1 - k);
+      this.keepAboveFloor();
     }
     this.skeleton.bones.forEach((b, i) => this.posed[i].copy(b.quaternion));
     this.posedBody.copy(pelvis);
@@ -902,6 +899,7 @@ export class SocialAvatar {
     poolRig: ReturnType<typeof poolStroke> | undefined,
     seatHeight: number,
     h: number,
+    seatFront = -1,
   ) {
     const ankle = this.p.rest.get("foot_l")!.y * this.scale,
       style = this.appearance.idle;
@@ -915,7 +913,7 @@ export class SocialAvatar {
         const ahead = poolRig.stance.gripHand !== i;
         at.set(sign * 0.17 * h, ankle, ahead ? 0.17 : -0.2);
         weight = 1;
-      } else if (this.floor < 0.02) {
+      } else {
         const width = style === "confident" ? 0.15 : 0.1;
         at.x = T.MathUtils.lerp(at.x, sign * width * h, 0.85 * this.stand);
         at.z = T.MathUtils.lerp(
@@ -930,12 +928,18 @@ export class SocialAvatar {
         at.y = T.MathUtils.lerp(at.y, ankle + (stool ? 0.27 : 0), k);
         at.z = T.MathUtils.lerp(
           at.z,
-          stool ? 0.24 : Math.min(at.z, 0.36 * h),
+          stool ? 0.24 : Math.max(seatFront + 0.08, Math.min(at.z, 0.36 * h)),
           k,
         );
-        weight = Math.max(this.stand, this.seated);
+        // On the floor: knees up, soles planted ahead of the hips.
+        const down = this.floor;
+        at.x = T.MathUtils.lerp(at.x, sign * 0.15 * h, down);
+        at.y = T.MathUtils.lerp(at.y, ankle, down);
+        at.z = T.MathUtils.lerp(at.z, (i === 0 ? 0.52 : 0.44) * h, down);
+        weight = Math.max(this.stand, this.seated, down);
+        const rest = Math.max(k, down);
         // Seated clips curl the toes: rest the whole sole instead.
-        if (k > 0.01) {
+        if (rest > 0.01) {
           const flat = this.facing
             .clone()
             .multiply(
@@ -945,9 +949,9 @@ export class SocialAvatar {
               ),
             )
             .multiply(this.p.restQuat.get(`foot_${s}`)!);
-          rotation.slerp(flat, k);
+          rotation.slerp(flat, rest);
           const toes = this.bone(`ball_${s}`);
-          toes.quaternion.slerp(toes.userData.restQ as T.Quaternion, k);
+          toes.quaternion.slerp(toes.userData.restQ as T.Quaternion, rest);
         }
       }
       return { at, rotation, weight };
@@ -988,11 +992,37 @@ export class SocialAvatar {
         this.bone(`calf_${s}`),
         foot,
         this.group.localToWorld(at.clone()),
-        hip.add(this.dir(sign * 0.12, 0.1, 1.2)),
+        hip.add(this.dir(sign * 0.12, 0.1 + this.floor * 1.6, 1.2)),
         weight,
       );
       this.setWorld(foot, rotation, weight);
     });
+  }
+  // Halfway between two activities the joints are averaged, which can push an
+  // ankle below the ground while the hips go down: bend that knee instead.
+  private keepAboveFloor() {
+    this.rig.updateMatrixWorld(true);
+    const ankle = this.p.rest.get("foot_l")!.y * this.scale;
+    for (const s of ["r", "l"] as const) {
+      const foot = this.bone(`foot_${s}`),
+        at = foot.getWorldPosition(new T.Vector3()),
+        local = this.group.worldToLocal(at.clone());
+      if (local.y >= ankle - 0.004) continue;
+      const rotation = foot.getWorldQuaternion(new T.Quaternion()),
+        thigh = this.bone(`thigh_${s}`),
+        sign = s === "r" ? -1 : 1;
+      local.y = ankle;
+      boneIK(
+        thigh,
+        this.bone(`calf_${s}`),
+        foot,
+        this.group.localToWorld(local),
+        thigh
+          .getWorldPosition(new T.Vector3())
+          .add(this.dir(sign * 0.12, 0.6, 1.2)),
+      );
+      this.setWorld(foot, rotation);
+    }
   }
   private setWorld(bone: T.Object3D, rotation: T.Quaternion, weight = 1) {
     const parent = bone.parent!.getWorldQuaternion(new T.Quaternion()).invert();

@@ -911,7 +911,14 @@ meter {
   font-size: var(--fs-small);
   font-weight: 600;
 }
+.profile-identity > span:last-child {
+  min-width: 0;
+}
 .profile-identity small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: var(--fs-micro);
   color: var(--text-muted);
 }
@@ -1025,6 +1032,10 @@ meter {
 }
 .error-banner button,
 .direct-call-banner button,
+.direct-notice small {
+  margin-left: 8px;
+  color: var(--text-muted);
+}
 .direct-notice button {
   min-height: 30px;
   padding: 0 10px;
@@ -2722,6 +2733,7 @@ button.server-card:hover:not(:disabled) {
   gap: 8px;
 }
 .mini-profile-audio label {
+  display: grid;
   margin: 0;
   gap: 4px;
   font-size: var(--fs-caption);

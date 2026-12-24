@@ -112,6 +112,16 @@ export const seatBack = (seat: Seat | undefined) =>
         : seat.kind === "puff"
           ? 0.06
           : 0.2;
+// Where the front edge of the upholstery is, ahead of the seat anchor. Knees
+// must pass it whatever the height of the person, or shins cross the cushion.
+export const seatFront = (seat: Seat | undefined) =>
+  !seat || seat.game || seat.kind === "stool"
+    ? undefined
+    : seat.kind === "sofa"
+      ? 0.38
+      : seat.kind === "puff"
+        ? 0.28
+        : 0.33;
 export const seatHeight = (seat: Seat | undefined) =>
   !seat
     ? 0.5

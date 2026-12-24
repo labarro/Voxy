@@ -1510,6 +1510,9 @@ export function App() {
               <MessageCircle size={18} />
               <span>
                 <strong>{notificationCenter.alert.title}</strong>
+                {notificationCenter.alert.kind.startsWith("friend-") && (
+                  <small>{notificationCenter.alert.body}</small>
+                )}
               </span>
               <button
                 onClick={() => {
@@ -1519,7 +1522,9 @@ export function App() {
                   notificationCenter.setAlert(undefined);
                 }}
               >
-                Abrir conversa
+                {notificationCenter.alert.kind.startsWith("friend-")
+                  ? "Ver amigos"
+                  : "Abrir conversa"}
               </button>
               <button
                 title="Fechar notificação"

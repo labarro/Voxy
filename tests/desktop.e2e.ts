@@ -326,6 +326,7 @@ async function main() {
     await a.getByRole("button", { name: "Configurações", exact: true }).click();
     await centered(a);
     await a.getByRole("button", { name: "Áudio e Voz", exact: true }).click();
+    await a.getByRole("button", { name: "Sensibilidade", exact: true }).click();
     await a.getByLabel("Volume de entrada", { exact: true }).fill("0.75");
     await a
       .getByLabel("Ativar detecção de voz (filtro por sensibilidade)", {
@@ -586,7 +587,11 @@ async function main() {
         await page.screenshot({
           path: `test-results/viewer-${cycle}-${pages.indexOf(page)}.png`,
         });
-        await page.getByRole("button", { name: "Fechar visualização" }).click();
+        await page
+          .getByRole("button", {
+            name: /^(Parar de assistir|Fechar visualização)$/,
+          })
+          .click();
         await page
           .getByRole("button", { name: "Compartilhar tela", exact: true })
           .waitFor();

@@ -154,7 +154,7 @@ async function main() {
       .click();
     await page.locator('.avatar-studio[data-ready="true"]').waitFor();
     await page
-      .getByRole("button", { name: "Cabelo Topete", exact: true })
+      .getByRole("button", { name: "Cabelo Moicano", exact: true })
       .click();
     await page.getByRole("button", { name: /Salvar visual/ }).click();
     await page
@@ -163,7 +163,7 @@ async function main() {
     await page.getByRole("button", { name: "Desfazer", exact: true }).click();
     assert.equal(
       await page
-        .getByRole("button", { name: "Cabelo Topete", exact: true })
+        .getByRole("button", { name: "Cabelo Moicano", exact: true })
         .getAttribute("aria-pressed"),
       "true",
     );

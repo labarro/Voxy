@@ -165,6 +165,11 @@ async function main() {
       .locator(".message")
       .getByRole("link", { name: "https://devbarros.com/", exact: true })
       .click();
+    // The credit lives in the footer of the home page.
+    await b
+      .locator(".server-rail")
+      .getByRole("button", { name: "Home", exact: true })
+      .click();
     await b.locator(".creator-credit").click();
     assert.deepEqual(
       await apps[1].evaluate(() => (globalThis as any).__opened),
@@ -233,7 +238,10 @@ async function main() {
     await menu
       .getByRole("button", { name: "Mutar voz para mim", exact: true })
       .click();
-    await b.locator("h1").first().click();
+    await b
+      .locator(".page-header, header")
+      .first()
+      .click({ position: { x: 4, y: 4 } });
     await menu.waitFor({ state: "hidden" });
     await card.click({ button: "right" });
     assert.equal(await menu.getByRole("slider").inputValue(), "2");

@@ -157,16 +157,22 @@ async function main() {
     await a.screenshot({ path: join(root, "mini-profile.png") });
     await a.keyboard.press("Escape");
     await a.getByRole("button", { name: "Amigos", exact: true }).click();
-    await a.getByLabel("Adicionar por ID", { exact: true }).fill(ids[1]);
+    await a.getByRole("tab", { name: /Adicionar amigo/ }).click();
+    await a.getByLabel("ID do amigo", { exact: true }).fill(ids[1]);
     await a
       .getByRole("button", { name: "Enviar solicitação", exact: true })
       .click();
     await b.getByRole("button", { name: "Amigos", exact: true }).click();
-    await b.getByRole("button", { name: "Aceitar", exact: true }).click();
-    await a.getByRole("button", { name: "Ligar", exact: true }).waitFor();
+    await b.getByRole("tab", { name: /Pendentes/ }).click();
+    await b.getByRole("button", { name: "Aceitar Ana", exact: true }).click();
+    await a.getByRole("tab", { name: /Todos/ }).click();
+    const call = a.locator(".friend-item").getByRole("button", {
+      name: /^Ligar para/,
+    });
+    await call.waitFor();
     await a.screenshot({ path: join(root, "friends.png") });
     metrics.idle = await measure(apps[0]);
-    await a.getByRole("button", { name: "Ligar", exact: true }).click();
+    await call.click();
     await b
       .getByRole("button", { name: "Aceitar chamada", exact: true })
       .click();

@@ -2,6 +2,7 @@ import * as T from "three";
 import { Resources } from "./resources";
 import { cardId, type Card } from "../../shared/truco";
 
+export const CARD_SIZE = { width: 0.138, height: 0.207 };
 /** Original vector-painted deck. Only authorized cards ever request a face. */
 export class CardDeck {
   private faces = new Map<string, T.MeshStandardMaterial>();
@@ -9,7 +10,9 @@ export class CardDeck {
   private geometry: T.BoxGeometry;
   private edge: T.MeshStandardMaterial;
   constructor(private r: Resources) {
-    this.geometry = r.keep(new T.BoxGeometry(0.205, 0.306, 0.003));
+    this.geometry = r.keep(
+      new T.BoxGeometry(CARD_SIZE.width, CARD_SIZE.height, 0.0022),
+    );
     this.edge = r.material("#e5dfd1");
     this.back = this.paint();
   }

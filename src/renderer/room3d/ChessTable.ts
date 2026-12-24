@@ -5,9 +5,12 @@ import { GAME_TABLES } from "../../shared/gameTables";
 import {
   chessSquare,
   chessTravel,
+  CHESS_BOARD_TOP,
   CHESS_SQUARE,
+  CHESS_TIMING,
 } from "../../shared/chessMotion";
 import type { ChessView } from "../../shared/chess";
+const PIECE_SCALE = CHESS_SQUARE / 0.072;
 type Piece = { square: string; type: string; color: string; group: T.Group };
 function readFen(fen: string) {
   return fen
@@ -38,6 +41,11 @@ export class ChessTable {
   private highlights = new T.Group();
   private selected?: string;
   private templates = new Map<string, T.Group>();
+  private title: T.Sprite;
+  // The sign only invites people in; it never hangs over a running game.
+  setSign(visible: boolean) {
+    this.title.visible = visible;
+  }
   constructor(scene: T.Scene) {
     const r = this.r,
       t = GAME_TABLES.chess;
@@ -49,29 +57,77 @@ export class ChessTable {
         r.batch(model);
         this.templates.set(color + type, model);
       }
-    r.box(this.group, 0, 0.75, 0, 1.05, 0.12, 1.05, "#584331", 0.06);
-    r.cylinder(this.group, 0, 0.36, 0, 0.11, 0.15, 0.7, "#352c25");
-    r.box(this.group, 0, 0.035, 0, 0.65, 0.06, 0.65, "#352c25", 0.08);
-    r.box(this.group, 0, 0.819, 0, 0.64, 0.018, 0.64, "#b69b68", 0.01);
+    const wood = r.material("#6a4630", 0.42),
+      dark = r.material("#2f211a", 0.5),
+      brass = r.material("#b8935a", 0.35, 0.75);
+    const side = t.half * 2;
+    r.box(this.group, 0, 0.785, 0, side, 0.054, side, wood, 0.02);
+    r.box(this.group, 0, 0.74, 0, side - 0.12, 0.05, side - 0.12, dark, 0);
+    // Turned pedestal on a cross base: knees and feet have room underneath.
+    const column = new T.Mesh(
+      r.keep(
+        new T.LatheGeometry(
+          [
+            [0.09, 0],
+            [0.095, 0.03],
+            [0.055, 0.08],
+            [0.042, 0.2],
+            [0.062, 0.34],
+            [0.046, 0.46],
+            [0.05, 0.58],
+            [0.1, 0.65],
+          ].map(([x, y]) => new T.Vector2(x, y)),
+          24,
+        ),
+      ),
+      wood,
+    );
+    column.position.y = 0.07;
+    column.castShadow = column.receiveShadow = true;
+    this.group.add(column);
+    const ring = new T.Mesh(
+      r.keep(new T.TorusGeometry(0.05, 0.007, 8, 24)),
+      brass,
+    );
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 0.29;
+    this.group.add(ring);
+    for (const angle of [0, Math.PI / 2]) {
+      const foot = r.box(this.group, 0, 0.045, 0, 0.56, 0.05, 0.07, dark, 0);
+      foot.rotation.y = angle + Math.PI / 4;
+    }
+    const frame = CHESS_SQUARE * 8 + 0.05;
+    r.box(this.group, 0, 0.82, 0, frame, 0.02, frame, dark, 0);
+    r.box(
+      this.group,
+      0,
+      0.8215,
+      0,
+      frame - 0.032,
+      0.02,
+      frame - 0.032,
+      brass,
+      0,
+    );
     for (let file = 0; file < 8; file++)
       for (let rank = 0; rank < 8; rank++)
         r.box(
           this.group,
           (file - 3.5) * CHESS_SQUARE,
-          0.831,
+          CHESS_BOARD_TOP - 0.002,
           (rank - 3.5) * CHESS_SQUARE,
           CHESS_SQUARE,
-          0.005,
+          0.004,
           CHESS_SQUARE,
-          (file + rank) % 2 ? "#c9bd9e" : "#3b514b",
+          (file + rank) % 2 ? "#40584f" : "#dccfae",
           0,
         );
     r.batch(this.group);
     this.group.add(this.highlights);
-    const title = r.label("Xadrez", "#e4d7ad", 256, 64);
-    title.position.set(0.3, 0.9, -0.4);
-    title.scale.set(0.35, 0.0875, 1);
-    this.group.add(title);
+    this.title = r.label("Xadrez", "#e4d7ad", 256, 64);
+    this.title.position.set(0, 1.62, 0);
+    this.title.scale.set(0.42, 0.105, 1);
+    this.group.add(this.title);
   }
   select(square: string | undefined) {
     this.selected = square;
@@ -80,7 +136,7 @@ export class ChessTable {
     if (!s) return;
     const last = s.last,
       age = last ? (clock - last.at) / 1000 : 10,
-      animated = !!last && age < 0.85,
+      animated = !!last && age < CHESS_TIMING.drop + 0.02,
       fen = animated ? last.before : s.fen,
       signature = fen;
     if (signature !== this.signature) {
@@ -88,6 +144,7 @@ export class ChessTable {
       for (const p of this.pieces) p.group.removeFromParent();
       this.pieces = readFen(fen).map((p) => {
         const group = this.templates.get(p.color + p.type)!.clone(true);
+        group.scale.setScalar(PIECE_SCALE);
         this.group.add(group);
         return { ...p, group };
       });
@@ -96,7 +153,7 @@ export class ChessTable {
       const target = chessSquare(p.square);
       p.group.position.set(
         target.x - this.group.position.x,
-        0.835,
+        CHESS_BOARD_TOP,
         target.z - this.group.position.z,
       );
       p.group.rotation.set(0, p.color === "w" ? 0 : Math.PI, 0);
@@ -106,7 +163,7 @@ export class ChessTable {
         if (p.square === last.from) {
           p.group.position.set(
             travel.x - this.group.position.x,
-            travel.y - 0.829 + 0.835,
+            travel.y,
             travel.z - this.group.position.z,
           );
         }
@@ -146,13 +203,15 @@ export class ChessTable {
       ].filter(Boolean) as string[]) {
         const p = chessSquare(square),
           mesh = new T.Mesh(
-            new T.RingGeometry(0.018, 0.025, 20),
+            square === this.selected
+              ? new T.RingGeometry(0.021, 0.027, 28)
+              : new T.CircleGeometry(0.009, 20),
             this.r.material(square === this.selected ? "#edcb75" : "#82d9ad"),
           );
         mesh.rotation.x = -Math.PI / 2;
         mesh.position.set(
           p.x - this.group.position.x,
-          0.84,
+          CHESS_BOARD_TOP + 0.0015,
           p.z - this.group.position.z,
         );
         this.highlights.add(mesh);
@@ -161,7 +220,7 @@ export class ChessTable {
   }
   pick(ray: T.Raycaster) {
     const point = ray.ray.intersectPlane(
-      new T.Plane(new T.Vector3(0, 1, 0), -0.84),
+      new T.Plane(new T.Vector3(0, 1, 0), -CHESS_BOARD_TOP),
       new T.Vector3(),
     );
     if (!point) return;

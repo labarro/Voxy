@@ -1079,7 +1079,7 @@ export class Kit {
       ? this.r.keep(new T.CylinderGeometry(w / 2, w / 2, 0.02, 48))
       : this.rbox(w, 0.02, d, 0.008, 1);
     const mesh = new T.Mesh(geo, m);
-    mesh.position.y = 0.012;
+    mesh.position.y = -0.003;
     mesh.receiveShadow = true;
     return mesh;
   }

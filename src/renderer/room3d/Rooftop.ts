@@ -90,7 +90,7 @@ export function buildRooftop(scene: T.Scene): RoomEnvironment {
   key.shadow.camera.near = 0.5;
   key.shadow.camera.far = 35;
   key.shadow.bias = -0.0002;
-  key.shadow.normalBias = 0.03;
+  key.shadow.normalBias = 0.055;
   key.shadow.mapSize.set(1024, 1024);
   scene.add(key, key.target);
   const sunset = new T.DirectionalLight("#ff9a66", 0.9);
@@ -410,7 +410,7 @@ export function buildRooftop(scene: T.Scene): RoomEnvironment {
   }
   // ---------------------------------------------------------- lounge furniture
   const rug = kit.rug(9, 6.2, p.rug, 4);
-  rug.position.set(0, 0.012, 1.4);
+  rug.position.set(0, -0.003, 1.4);
   site.add(rug);
   const table = kit.coffeeTable(2.5, 1.15);
   table.position.set(0, 0, -0.2);

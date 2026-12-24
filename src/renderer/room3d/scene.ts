@@ -3,6 +3,7 @@ import {
   BAR,
   defaultAvatar,
   nearBar,
+  seatBack,
   seatHeight,
   seats,
   spawnPose,
@@ -33,13 +34,14 @@ import {
   GAME_TABLES,
   tableSeat,
   tableSeats,
+  tableApproach,
   tableCamera,
   type TableGame,
 } from "../../shared/gameTables";
 import { TrucoTable } from "./TrucoTable";
 import { cardMotion } from "../../shared/cardMotion";
 import { ChessTable } from "./ChessTable";
-import { chessMotion } from "../../shared/chessMotion";
+import { chessMotion, CHESS_TIMING } from "../../shared/chessMotion";
 import { GameSounds, type GameSoundKind } from "./GameSounds";
 export type SceneSnapshot = {
   pool?: PoolState;
@@ -371,10 +373,7 @@ export class SocialScene {
       return;
     }
     if (this.pose.seat) this.interact();
-    const target = {
-      x: seat.x + Math.cos(seat.yaw) * 0.78,
-      z: seat.z - Math.sin(seat.yaw) * 0.78,
-    };
+    const target = tableApproach(kind, Number(seat.id.split("-")[1]));
     this.route = walkPath(this.preset, this.pose, target);
     this.routeEnd = () => {
       this.velocity.set(0, 0);
@@ -994,6 +993,32 @@ export class SocialScene {
       ]),
     };
   }
+  // What someone looks at: whoever is talking nearby, or the shared screen.
+  private interest(
+    id: string,
+    pose: { x: number; z: number; yaw: number },
+    environment: { screen: T.Mesh },
+  ) {
+    let best: T.Vector3 | undefined,
+      distance = 6;
+    for (const other of this.data.people) {
+      if (other.id === id || other.muted) continue;
+      if (!this.data.speaking.has(other.id)) continue;
+      const model = this.models.get(other.id);
+      if (!model) continue;
+      const p = model.avatar.group.position,
+        d = Math.hypot(p.x - pose.x, p.z - pose.z);
+      if (d < 0.3 || d >= distance) continue;
+      distance = d;
+      best = new T.Vector3(p.x, model.seat ? 1.25 : 1.7, p.z);
+    }
+    return (
+      best ??
+      (this.data.stream
+        ? environment.screen.getWorldPosition(new T.Vector3())
+        : undefined)
+    );
+  }
   private emit() {
     if (this.disposed) return;
     this.changed({
@@ -1085,10 +1110,10 @@ export class SocialScene {
     if (
       chess?.last &&
       chess.last.sequence !== this.soundEvents.chess &&
-      chessClock - chess.last.at >= 250
+      chessClock - chess.last.at >= CHESS_TIMING.drop * 1000
     ) {
       this.soundEvents.chess = chess.last.sequence;
-      if (chessClock - chess.last.at < 1200)
+      if (chessClock - chess.last.at < CHESS_TIMING.drop * 1000 + 900)
         sound("play", GAME_TABLES.chess.x, GAME_TABLES.chess.z);
     }
     if (this.tableActive === "chess") {
@@ -1330,29 +1355,44 @@ export class SocialScene {
       const group = model.avatar.group;
       if (model.seat !== pose.seat) model.settling = true;
       const target = new T.Vector3(pose.x, 0, pose.z);
-      group.position.lerp(
-        target,
-        model.settling
-          ? 1 - Math.exp(-dt * 10)
-          : person.id === this.self
+      const gap = group.position.distanceTo(target);
+      let yaw = pose.yaw,
+        arriving = false;
+      if (model.settling && gap < 3.5) {
+        // Take the last steps to (or away from) a seat instead of gliding.
+        arriving = gap > 0.16;
+        if (gap > 0.35)
+          yaw = Math.atan2(
+            target.x - group.position.x,
+            target.z - group.position.z,
+          );
+        group.position.lerp(
+          target,
+          Math.min(1, (dt * (arriving ? 1.9 : 1.1)) / Math.max(gap, 1e-4)),
+        );
+      } else
+        group.position.lerp(
+          target,
+          model.settling || person.id === this.self
             ? 1
             : 1 - Math.exp(-dt * 14),
-      );
-      if (group.position.distanceToSquared(target) < 0.000625)
+        );
+      if (group.position.distanceToSquared(target) < 0.000025)
         model.settling = false;
       group.rotation.y +=
         Math.atan2(
-          Math.sin(pose.yaw - group.rotation.y),
-          Math.cos(pose.yaw - group.rotation.y),
+          Math.sin(yaw - group.rotation.y),
+          Math.cos(yaw - group.rotation.y),
         ) *
-        (1 - Math.exp(-dt * 15));
+        (1 - Math.exp(-dt * (arriving ? 9 : 15)));
+      model.avatar.setGaze(this.interest(person.id, pose, environment));
       const talking = this.data.speaking.has(person.id) && !person.muted;
       model.avatar.setSpeaking(talking);
       model.avatar.setHeld(pose.held ?? null);
       model.avatar.update(
         dt,
-        pose.moving,
-        !!pose.seat,
+        pose.moving || arriving,
+        !!pose.seat && !arriving,
         seatHeight(pose.seat ? this.seatIndex.get(pose.seat) : undefined),
         person.id === this.self && this.preview
           ? { ...pose, emote: this.preview, emoteAt: this.previewAt }
@@ -1384,11 +1424,14 @@ export class SocialScene {
           return st;
         })(),
         !!pool?.players.includes(person.id),
-        truco && pose.seat?.startsWith("truco-")
-          ? cardMotion(truco, Number(pose.seat.split("-")[1]), cardClock)
-          : chess && pose.seat?.startsWith("chess-")
-            ? chessMotion(chess, Number(pose.seat.split("-")[1]), chessClock)
-            : undefined,
+        arriving
+          ? undefined
+          : truco && pose.seat?.startsWith("truco-")
+            ? cardMotion(truco, Number(pose.seat.split("-")[1]), cardClock)
+            : chess && pose.seat?.startsWith("chess-")
+              ? chessMotion(chess, Number(pose.seat.split("-")[1]), chessClock)
+              : undefined,
+        seatBack(pose.seat ? this.seatIndex.get(pose.seat) : undefined),
       );
       model.seat = pose.seat;
       const tagY =
@@ -1459,6 +1502,8 @@ export class SocialScene {
       },
     );
     this.chessTable?.update(chess, chessClock);
+    this.trucoTable?.setSign(this.tableActive !== "truco");
+    this.chessTable?.setSign(!chess && this.tableActive !== "chess");
     const nearest = this.nearestSeat();
     for (const [id, marker] of environment.seatMarkers)
       marker.visible =

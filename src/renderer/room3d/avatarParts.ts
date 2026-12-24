@@ -9,6 +9,7 @@ import {
   shell,
   bodyGeometry,
   weightOf,
+  weldNormals,
   type BodyBase,
   type Prepared,
 } from "./avatarKit";
@@ -65,9 +66,14 @@ export function variant(p: Prepared, bodyType: Avatar3D["body"]): Prepared {
       z = world[i * 3 + 2];
     let d = 0;
     const neckY = p.rest.get("neck_01")!.y;
+    // The bind pose is a T-pose: arms and hands sit at trapezius height, so the
+    // correction must fade out along the arm or it collapses the fingers.
+    const alongArm =
+      R.arm[i] < 0 ? 1 : Math.max(0, 1 - R.arm[i] / 0.45) * (1 - R.hand[i]);
     const traps =
       p.base === "m"
-        ? Math.max(0, 1 - Math.abs(y - (neckY - 0.03)) / 0.09) *
+        ? alongArm *
+          Math.max(0, 1 - Math.abs(y - (neckY - 0.03)) / 0.09) *
           Math.min(1, Math.max(0, Math.abs(x) - 0.05) / 0.05)
         : 0;
     const torso = R.torso[i],
@@ -88,7 +94,8 @@ export function variant(p: Prepared, bodyType: Avatar3D["body"]): Prepared {
     } else if (kind === "slim") {
       d = -(torso * 0.007 + armUpper * 0.01 + thigh * 0.006 + traps * 0.024);
     } else if (kind === "classic") {
-      d = -(armUpper * 0.008 + traps * 0.02);
+      const forearm = R.arm[i] >= 1 ? Math.max(0, 1 - (R.arm[i] - 1) * 1.6) : 0;
+      d = -(armUpper * 0.013 + forearm * 0.006 + traps * 0.022 + thigh * 0.005);
     } else if (kind === "athletic") {
       const shoulders = Math.max(0, 1 - Math.abs(y - chest.y) / 0.16);
       d = torso * shoulders * 0.012 + armUpper * 0.01 + thigh * 0.006;
@@ -106,6 +113,7 @@ export function variant(p: Prepared, bodyType: Avatar3D["body"]): Prepared {
   const geometry = p.body.geometry.clone();
   geometry.setAttribute("position", new T.BufferAttribute(position, 3));
   geometry.computeVertexNormals();
+  weldNormals(geometry);
   const body = p.body.clone() as T.SkinnedMesh;
   body.geometry = geometry;
   const out: Prepared = {
@@ -142,36 +150,67 @@ export function garments(p: Prepared, a: Avatar3D) {
       : top === "hoodie"
         ? neck + 0.012
         : neck - 0.004;
-  const hem = coat ? pelvis - 0.2 : pelvis - 0.07;
+  // Straight hem just above the crotch: tops hang over the hips and thighs
+  // instead of following the leg joints like a bodysuit.
+  // Worn with a skirt, tops are tucked in at the waist.
+  const tucked = bottom === "skirt" && !coat;
+  const hem = tucked || coat ? pelvis + 0.045 : crotch(p) + 0.06;
+  const layered = coat || top === "jacket" || top === "suit";
   const ARM = 0.27,
     LEG = 0.42;
   const OUT = 1;
   // Neckline rises over the shoulders so they stay covered.
   const necklineAt = (i: number) => {
     const r = Math.hypot(x(i), (z(i) - neckRest.z) * 1.25);
-    return neckline + T.MathUtils.clamp((r - 0.07) / 0.06, 0, 1) * 0.1;
+    return neckline + T.MathUtils.smoothstep(r, 0.062, 0.15) * 0.1;
   };
-  const topField: Field = (i) => {
-    if (R.hand[i] > 0.45 || R.head[i] > 0.55) return OUT;
-    if (R.arm[i] >= 0) return (R.arm[i] - sleeve) * ARM;
-    if (R.leg[i] >= 0)
-      return coat ? Math.max((R.leg[i] - 0.42) * LEG, hem - y(i)) : OUT;
-    return Math.max(y(i) - necklineAt(i), hem - y(i));
+  const chestZ = p.rest.get("spine_03")!.z;
+  const covering =
+    (sleeveEnd: number, neckOffset = 0): Field =>
+    (i) => {
+      if (R.arm[i] >= 0)
+        return Math.max(
+          (R.arm[i] - sleeveEnd) * ARM,
+          R.hand[i] > 0.45 ? 0.02 : -1,
+        );
+      if (R.head[i] > 0.55) return Math.max(0.01, y(i) - necklineAt(i));
+      return Math.max(y(i) - necklineAt(i) - neckOffset, hem - y(i));
+    };
+  const closed = covering(sleeve);
+  // Jackets, coats and suits are open at the front over a real inner layer.
+  const opening = (i: number) => {
+    const up = T.MathUtils.clamp((y(i) - hem) / (neck - hem), 0, 1);
+    const half =
+      top === "suit"
+        ? -0.02 + 0.095 * T.MathUtils.smoothstep(up, 0.35, 1)
+        : top === "jacket"
+          ? 0.022 + 0.045 * T.MathUtils.smoothstep(up, 0.55, 1)
+          : 0.038 + 0.035 * T.MathUtils.smoothstep(up, 0.6, 1);
+    return half - Math.abs(x(i));
   };
+  const topField: Field = (i) =>
+    layered && R.arm[i] < 0
+      ? Math.max(closed(i), Math.min(opening(i), z(i) - chestZ - 0.01))
+      : closed(i);
   const pantsLen =
     bottom === "shorts" ? 0.72 : bottom === "skirt" ? 0.32 : 1.93;
-  const waist = pelvis + 0.11;
+  // Trousers stop under a closed top, so hips never poke through the cloth.
+  const covered = !tucked && !layered,
+    waist = covered ? hem + 0.03 : pelvis + 0.11;
   const pantsField: Field = (i) => {
     if (R.hand[i] > 0.45 || R.arm[i] >= 0) return OUT;
-    if (R.leg[i] >= 0) return (R.leg[i] - pantsLen) * LEG;
+    if (R.leg[i] >= 0)
+      return Math.max(
+        (R.leg[i] - pantsLen) * LEG,
+        covered ? y(i) - waist : -OUT,
+      );
     return y(i) - waist;
   };
-  const shoeStart = shoes === "boots" ? 1.5 : shoes === "formal" ? 1.94 : 1.9;
-  const shoeField: Field = (i) =>
+  const sockField: Field = (i) =>
     R.foot[i] > 0.5
-      ? -0.05
+      ? 0.074 - y(i)
       : R.leg[i] >= 0
-        ? (shoeStart - R.leg[i]) * LEG
+        ? ((shoes === "boots" ? 1.5 : 1.72) - R.leg[i]) * LEG
         : OUT;
 
   const c = (hex: string) => new T.Color(hex);
@@ -198,8 +237,10 @@ export function garments(p: Prepared, a: Avatar3D) {
     varsity: 0.015,
   }[top];
   const parts: Part[] = [];
+  const hang = hemDrape(p, hem);
   const topGeometry = shell(p, {
-    key: `top:${top}`,
+    drape: tucked || coat ? undefined : hang,
+    key: `top:${top}:${tucked}`,
     field: topField,
     smooth: 14,
     thickness: (i) => {
@@ -207,11 +248,19 @@ export function garments(p: Prepared, a: Avatar3D) {
       // looser at the belly/back for hoodies and coats
       if ((top === "hoodie" || coat) && R.arm[i] < 0)
         t += 0.006 * Math.max(0, 1 - Math.abs(y(i) - pelvis - 0.12) / 0.25);
-      if (R.arm[i] >= 0 && longSleeve) t += 0.004 * Math.min(1, R.arm[i] / 1.6);
+      if (R.arm[i] >= 0)
+        t += longSleeve
+          ? 0.004 * Math.min(1, R.arm[i] / 1.6)
+          : 0.007 * Math.min(1, R.arm[i] / sleeve);
+      else {
+        // The hem hangs free of the trousers underneath.
+        const low = T.MathUtils.clamp(1 - (y(i) - hem) / 0.14, 0, 1);
+        t += (top === "sweater" || top === "varsity" ? 0.006 : 0.01) * low;
+      }
       return t;
     },
     color: (i, out) => {
-      const front = z(i) > p.rest.get("spine_03")!.z;
+      const front = z(i) > chestZ;
       // cuffs, hems and collars
       const cuff = R.arm[i] >= 0 && R.arm[i] > sleeve - 0.12;
       const band = R.arm[i] < 0 && y(i) < hem + 0.045 && !coat;
@@ -221,18 +270,10 @@ export function garments(p: Prepared, a: Avatar3D) {
         if (cuff || band || collar) out.setRGB(0.55, 0.55, 0.55);
         return;
       }
-      if (top === "jacket" || top === "suit" || coat) {
-        const open =
-          front &&
-          R.arm[i] < 0 &&
-          Math.abs(x(i)) < 0.012 + Math.max(0, y(i) - neck + 0.3) * 0.16;
-        if (open && y(i) > hem + 0.05) {
-          ratio(top === "suit" ? "#ece8df" : "#d9d2c4", color, out);
-          if (top === "suit" && Math.abs(x(i)) < 0.012 && y(i) < neck - 0.03)
-            ratio("#2b2f3a", color, out);
-          return;
-        }
-        if (cuff) out.setScalar(0.8);
+      if (layered) {
+        // Lapel/placket edge along the opening.
+        const edge = front && R.arm[i] < 0 && opening(i) > -0.022;
+        if (cuff || edge) out.setScalar(top === "suit" ? 0.86 : 0.78);
         return;
       }
       if (top === "shirt") {
@@ -263,12 +304,54 @@ export function garments(p: Prepared, a: Avatar3D) {
     roughness: top === "jacket" ? 0.62 : top === "suit" ? 0.7 : 0.92,
     kind: "cloth",
   });
+  if (layered) {
+    // The inner shirt is tucked in, so it can never show under the hem.
+    const inner = covering(0.3, top === "suit" ? 0.006 : -0.012);
+    const shirtField: Field = (i) =>
+      R.arm[i] < 0 ? Math.max(inner(i), pelvis + 0.06 - y(i)) : inner(i);
+    parts.push({
+      geometry: shell(p, {
+        key: `inner:${top}:${tucked}`,
+        field: shirtField,
+        smooth: 14,
+        thickness: (i) =>
+          0.006 + 0.004 * T.MathUtils.clamp(1 - (y(i) - hem) / 0.14, 0, 1),
+      }),
+      color:
+        top === "suit" ? "#efeae0" : top === "coat" ? "#e4dccd" : "#d9d4cb",
+      roughness: 0.92,
+      kind: "cloth",
+    });
+  }
+  if (top === "suit")
+    parts.push({
+      geometry: tie(p),
+      color: "#453b63",
+      roughness: 0.7,
+      kind: "cloth",
+    });
+  if (coat)
+    parts.push({
+      geometry: skirt(p, "coat"),
+      color,
+      roughness: 0.92,
+      kind: "cloth",
+    });
   const pantsGeometry = shell(p, {
-    key: `bottom:${bottom}`,
+    key: `bottom:${bottom}:${covered}`,
     field: pantsField,
     smooth: 8,
     thickness: (i) =>
-      R.leg[i] >= 0 ? 0.008 + 0.004 * Math.min(1, R.leg[i]) : 0.005,
+      R.leg[i] >= 0
+        ? 0.007 +
+          0.004 * Math.min(1, R.leg[i]) +
+          // straight cut: a little room around the calf and over the shoe
+          (bottom === "trousers"
+            ? 0.012 * T.MathUtils.smoothstep(R.leg[i], 1.1, 1.93)
+            : bottom === "shorts"
+              ? 0.012 * Math.min(1, R.leg[i] / pantsLen)
+              : 0)
+        : 0.005,
     color: (i, out) => {
       if (R.leg[i] >= 0 && R.leg[i] > pantsLen - 0.06) out.setScalar(0.85);
       if (R.leg[i] < 0 && y(i) > waist - 0.03) out.setScalar(0.8);
@@ -287,30 +370,27 @@ export function garments(p: Prepared, a: Avatar3D) {
       roughness: 0.9,
       kind: "cloth",
     });
-  const shoeGeometry = shell(p, {
-    key: `shoes:${shoes}`,
-    field: shoeField,
-    thickness: (i) => (R.foot[i] > 0.5 ? 0.016 : 0.012),
-    smooth: 5,
-    flatten: 0.014,
-    color: (i, out) => {
-      const sole = y(i) < 0.034;
-      if (shoes === "sneakers") {
-        if (sole) ratio("#f1ede6", shoeColor, out);
-        else if (y(i) < 0.05) out.setScalar(0.9);
-      } else if (shoes === "boots") {
-        if (sole) ratio("#2a211c", shoeColor, out);
-        else if (R.leg[i] >= 0 && R.leg[i] < shoeStart + 0.06)
-          out.setScalar(0.82);
-      } else if (sole) ratio("#1d1a18", shoeColor, out);
-    },
-  });
   parts.push({
-    geometry: shoeGeometry,
-    color: shoeColor,
-    roughness: shoes === "formal" ? 0.35 : shoes === "boots" ? 0.6 : 0.75,
-    kind: "shoe",
+    geometry: shell(p, {
+      key: `socks:${shoes}`,
+      field: sockField,
+      thickness: () => (shoes === "boots" ? 0.013 : 0.004),
+      smooth: 6,
+      color: (i, out) => {
+        if (shoes === "boots" && R.leg[i] >= 0 && R.leg[i] < 1.57)
+          out.setScalar(0.8);
+      },
+    }),
+    color:
+      shoes === "boots"
+        ? shoeColor
+        : shoes === "formal"
+          ? "#2b2d36"
+          : "#a9adb8",
+    roughness: shoes === "boots" ? 0.6 : 0.95,
+    kind: shoes === "boots" ? "shoe" : "cloth",
   });
+  parts.push(...footwear(p, shoes, shoeColor));
   // Collars, hoods and drawstrings.
   const extras: T.BufferGeometry[] = [];
   if (top === "hoodie") extras.push(hood(p));
@@ -318,14 +398,339 @@ export function garments(p: Prepared, a: Avatar3D) {
     extras.push(collar(p, top === "shirt" ? 0.045 : 0.06));
   for (const g of extras)
     parts.push({ geometry: g, color, roughness: 0.9, kind: "cloth" });
-  const hideKey = `${top}|${bottom}|${shoes}`;
+  const innerField = layered ? covering(0.3) : undefined;
   const hidden = bodyGeometry(
     p,
     (i) =>
-      topField(i) < -0.012 || pantsField(i) < -0.02 || shoeField(i) < -0.02,
-    hideKey,
+      closedCover(i) ||
+      pantsField(i) < -0.02 ||
+      R.foot[i] > 0.5 ||
+      sockField(i) < -0.015,
+    `${top}|${bottom}|${shoes}`,
   );
-  return { parts, body: hidden };
+  function closedCover(i: number) {
+    return topField(i) < -0.012 || (!!innerField && innerField(i) < -0.012);
+  }
+  return { parts, body: nosed(p, hidden, a.nose) };
+}
+
+// Cloth below the hips hangs as one tube: it bridges the space between the
+// legs instead of wrapping each thigh.
+function hemDrape(p: Prepared, hem: number) {
+  const R = regions(p),
+    pelvis = p.rest.get("pelvis")!;
+  let front = -Infinity,
+    back = Infinity,
+    wide = 0;
+  for (let i = 0; i < p.world.length / 3; i++) {
+    const y = p.world[i * 3 + 1];
+    if (R.arm[i] >= 0 || y < hem - 0.01 || y > pelvis.y + 0.06) continue;
+    front = Math.max(front, p.world[i * 3 + 2]);
+    back = Math.min(back, p.world[i * 3 + 2]);
+    wide = Math.max(wide, Math.abs(p.world[i * 3]));
+  }
+  const middle = (front + back) / 2,
+    depth = (front - back) / 2 + 0.012,
+    half = wide + 0.014,
+    from = pelvis.y + 0.07;
+  return (v: T.Vector3) => {
+    if (v.y > from || Math.abs(v.x) > half + 0.06) return;
+    const k = T.MathUtils.smoothstep(from - v.y, 0, (from - hem) * 0.55),
+      side = v.z >= middle ? 1 : -1,
+      // Rounded rectangle cross-section.
+      u = Math.min(1, Math.abs(v.x) / half),
+      shape = Math.pow(Math.max(0, 1 - Math.pow(u, 3)), 1 / 3),
+      wanted = middle + side * depth * shape * (side > 0 ? 0.94 : 1);
+    if ((wanted - v.z) * side > 0) v.z += (wanted - v.z) * k;
+  };
+}
+
+// Lowest point of the torso between the legs, measured on the body.
+function crotch(p: Prepared) {
+  const hit = p.cache.get("crotch") as number | undefined;
+  if (hit !== undefined) return hit;
+  const pelvis = p.rest.get("pelvis")!.y;
+  let low = pelvis;
+  for (let i = 0; i < p.world.length / 3; i++) {
+    const y = p.world[i * 3 + 1];
+    if (Math.abs(p.world[i * 3]) < 0.008 && y > pelvis - 0.25)
+      low = Math.min(low, y);
+  }
+  p.cache.set("crotch", low);
+  return low;
+}
+
+// Nose shape: a local deformation of the face around the nose tip.
+function nosed(p: Prepared, g: T.BufferGeometry, nose: Avatar3D["nose"]) {
+  if (!nose || nose === "small") return g;
+  return cached(p, `nose:${nose}:${g.uuid}`, () => {
+    const out = g.clone(),
+      count = p.world.length / 3,
+      tip = new T.Vector3(0, 0, -Infinity),
+      v = new T.Vector3();
+    for (let i = 0; i < count; i++) {
+      v.fromArray(p.world, i * 3);
+      if (
+        Math.abs(v.x) < 0.012 &&
+        v.y > p.mouth.y + 0.008 &&
+        v.y < p.eyeL.y - 0.008 &&
+        v.z > tip.z
+      )
+        tip.copy(v);
+    }
+    const pos = out.getAttribute("position").clone() as T.BufferAttribute,
+      inv = p.body.matrixWorld.clone().invert();
+    for (let i = 0; i < count; i++) {
+      v.fromArray(p.world, i * 3);
+      const d = v.distanceTo(tip);
+      if (d > 0.05) continue;
+      const k = Math.exp(-((d / 0.017) ** 2));
+      if (nose === "wide") {
+        v.x += Math.sign(v.x) * Math.min(0.0075, Math.abs(v.x) * 0.55) * k;
+        v.z -= 0.0015 * k;
+      } else {
+        v.x += p.normals[i * 3] * 0.0042 * k;
+        v.y += p.normals[i * 3 + 1] * 0.0042 * k + 0.0015 * k;
+        v.z += p.normals[i * 3 + 2] * 0.0052 * k;
+      }
+      v.applyMatrix4(inv);
+      pos.setXYZ(i, v.x, v.y, v.z);
+    }
+    out.setAttribute("position", pos);
+    return out;
+  });
+}
+
+// Modelled footwear: the bare foot is measured slice by slice and replaced by
+// a clean upper (closed loft), a separate sole and laces.
+function footwear(
+  p: Prepared,
+  kind: NonNullable<Avatar3D["shoes"]>,
+  color: string,
+): Part[] {
+  type Slice = { u: number; c: number; w: number; h: number };
+  const uppers: T.BufferGeometry[] = [],
+    soles: T.BufferGeometry[] = [],
+    details: T.BufferGeometry[] = [];
+  const build = (side: "l" | "r") => {
+    const ankle = p.rest.get(`foot_${side}`)!,
+      ball = p.rest.get(`ball_${side}`)!,
+      R = regions(p);
+    const dir = new T.Vector3(ball.x - ankle.x, 0, ball.z - ankle.z);
+    const ballU = dir.length();
+    dir.normalize();
+    const lateral = new T.Vector3(dir.z, 0, -dir.x);
+    const points: [number, number, number][] = [];
+    let min = Infinity,
+      max = -Infinity;
+    for (let i = 0; i < p.world.length / 3; i++) {
+      const x = p.world[i * 3];
+      if (R.foot[i] < 0.5 || x > 0 !== (side === "l")) continue;
+      const dx = x - ankle.x,
+        dz = p.world[i * 3 + 2] - ankle.z,
+        u = dx * dir.x + dz * dir.z;
+      points.push([u, dx * lateral.x + dz * lateral.z, p.world[i * 3 + 1]]);
+      min = Math.min(min, u);
+      max = Math.max(max, u);
+    }
+    const from = min - 0.008,
+      to = max + (kind === "formal" ? 0.02 : 0.013),
+      count = 18,
+      top = kind === "boots" ? 0.11 : kind === "formal" ? 0.074 : 0.084;
+    const raw: Slice[] = [];
+    for (let k = 0; k < count; k++) {
+      const u = T.MathUtils.lerp(min + 0.012, max - 0.012, k / (count - 1));
+      let lo = Infinity,
+        hi = -Infinity,
+        h = 0;
+      for (const [pu, ps, py] of points)
+        if (Math.abs(pu - u) < 0.02) {
+          if (py < 0.05) {
+            lo = Math.min(lo, ps);
+            hi = Math.max(hi, ps);
+          }
+          h = Math.max(h, py);
+        }
+      if (lo > hi) {
+        lo = -0.035;
+        hi = 0.035;
+      }
+      raw.push({ u, c: (lo + hi) / 2, w: (hi - lo) / 2, h: Math.min(h, top) });
+    }
+    // Smooth the measured profile so toes and ankle bones disappear.
+    const slices = raw.map((_, k) => {
+      const near = raw.slice(Math.max(0, k - 2), k + 3),
+        avg = (f: (s: Slice) => number) =>
+          near.reduce((a, s) => a + f(s), 0) / near.length;
+      return { c: avg((s) => s.c), w: avg((s) => s.w), h: avg((s) => s.h) };
+    });
+    const at = (u: number) => {
+      const k = T.MathUtils.clamp((u - min) / (max - min), 0, 1) * (count - 1),
+        a = slices[Math.floor(k)],
+        b = slices[Math.min(count - 1, Math.floor(k) + 1)],
+        f = k % 1;
+      return {
+        c: T.MathUtils.lerp(a.c, b.c, f),
+        w: T.MathUtils.lerp(a.w, b.w, f),
+        h: T.MathUtils.lerp(a.h, b.h, f),
+      };
+    };
+    // Rounded plan view: elliptical toe and heel caps.
+    const cap = (u: number) => {
+      const toe = kind === "formal" ? 0.06 : 0.045,
+        heel = 0.035,
+        d = Math.min((to - u) / toe, (u - from) / heel);
+      return d >= 1 ? 1 : Math.sqrt(Math.max(0, 1 - (1 - d) ** 2));
+    };
+    const place = (u: number, s: number, h: number) =>
+      new T.Vector3(ankle.x, h, ankle.z)
+        .addScaledVector(dir, u)
+        .addScaledVector(lateral, s);
+    const loft = (
+      rings: number,
+      around: number,
+      point: (u: number, a: number) => T.Vector3,
+    ) => {
+      const position: number[] = [],
+        index: number[] = [];
+      for (let r = 0; r <= rings; r++) {
+        // Denser rings at the rounded ends.
+        const e = r / rings,
+          u = T.MathUtils.lerp(from, to, (1 - Math.cos(e * Math.PI)) / 2);
+        for (let a = 0; a < around; a++) {
+          const v = point(u, (a / around) * Math.PI * 2);
+          position.push(v.x, v.y, v.z);
+        }
+      }
+      for (let r = 0; r < rings; r++)
+        for (let a = 0; a < around; a++) {
+          const i = r * around + a,
+            j = r * around + ((a + 1) % around);
+          index.push(i, i + around, j, j, i + around, j + around);
+        }
+      const g = new T.BufferGeometry();
+      g.setAttribute("position", new T.Float32BufferAttribute(position, 3));
+      g.setIndex(index);
+      g.computeVertexNormals();
+      return g;
+    };
+    const power = (v: number, e: number) => Math.sign(v) * Math.abs(v) ** e;
+    const upper = loft(26, 20, (u, a) => {
+      const s = at(u),
+        k = cap(u),
+        rise = u > ballU ? 0.004 : 0,
+        height = Math.max(0.05, s.h + 0.009) * (0.55 + 0.45 * k) + rise,
+        half = (s.w + 0.007) * k;
+      const sin = Math.sin(a);
+      return place(
+        u,
+        s.c + half * power(Math.cos(a), 0.75) * (1 - 0.18 * Math.max(0, sin)),
+        sin >= 0 ? 0.016 + (height - 0.016) * power(sin, 0.72) : 0.016,
+      );
+    });
+    const thick = kind === "formal" ? 0.018 : kind === "boots" ? 0.032 : 0.028,
+      flare = kind === "formal" ? 0.008 : 0.012;
+    const sole = loft(26, 20, (u, a) => {
+      const s = at(u),
+        k = cap(u),
+        half = (s.w + flare) * Math.min(1, k * 1.04),
+        toeSpring = 0.008 * T.MathUtils.smoothstep(u, ballU, to),
+        sin = Math.sin(a),
+        waist =
+          kind === "formal"
+            ? 1 - 0.1 * Math.exp(-(((u - 0.03) / 0.03) ** 2))
+            : 1;
+      return place(
+        u,
+        s.c + half * waist * power(Math.cos(a), 0.45),
+        thick / 2 +
+          (thick / 2) * power(sin, 0.3) +
+          (sin < 0 ? toeSpring : toeSpring * 0.5),
+      );
+    });
+    const toBone = (w: T.Vector3): [number, number][] => {
+      const u = (w.x - ankle.x) * dir.x + (w.z - ankle.z) * dir.z,
+        t = T.MathUtils.smoothstep(u, ballU - 0.02, ballU + 0.025);
+      return [
+        [bone(p, `foot_${side}`), 1 - t],
+        [bone(p, `ball_${side}`), t],
+      ];
+    };
+    const paint = (
+      g: T.BufferGeometry,
+      shade: (u: number, y: number) => number,
+    ) => {
+      const pos = g.getAttribute("position"),
+        colors = new Float32Array(pos.count * 3);
+      for (let i = 0; i < pos.count; i++) {
+        const u =
+          (pos.getX(i) - ankle.x) * dir.x + (pos.getZ(i) - ankle.z) * dir.z;
+        colors.fill(shade(u, pos.getY(i)), i * 3, i * 3 + 3);
+      }
+      const out = rigidSkinned(p, g, new T.Vector3(), toBone);
+      out.setAttribute("color", new T.BufferAttribute(colors, 3));
+      g.dispose();
+      return out;
+    };
+    uppers.push(
+      paint(upper, (u) =>
+        kind === "sneakers"
+          ? u > ballU + 0.035
+            ? 0.86
+            : u < from + 0.05
+              ? 0.8
+              : 1
+          : 1,
+      ),
+    );
+    soles.push(paint(sole, () => 1));
+    if (kind !== "formal")
+      for (let k = 0; k < 4; k++) {
+        const u = T.MathUtils.lerp(ballU - 0.012, 0.042, k / 3),
+          s = at(u),
+          g = new T.CylinderGeometry(0.003, 0.003, s.w * 0.8, 6);
+        g.rotateZ(Math.PI / 2);
+        g.rotateY(Math.atan2(-lateral.z, lateral.x));
+        const v = place(u, s.c, Math.max(0.05, s.h + 0.009));
+        g.translate(v.x, v.y, v.z);
+        details.push(paint(g, () => 1));
+      }
+  };
+  const parts = cached(p, `footwear:${kind}`, () => {
+    build("l");
+    build("r");
+    return [uppers, soles, details]
+      .filter((list) => list.length)
+      .map((list) => {
+        const g = merge(list);
+        for (const item of list) item.dispose();
+        g.computeBoundingSphere();
+        g.boundingSphere!.radius *= 2;
+        kit().geometries.add(g);
+        return { geometry: g };
+      });
+  });
+  const looks: Pick<Part, "color" | "roughness">[] = [
+    {
+      color,
+      roughness: kind === "formal" ? 0.28 : kind === "boots" ? 0.58 : 0.72,
+    },
+    {
+      color:
+        kind === "sneakers"
+          ? "#f3f0ea"
+          : kind === "boots"
+            ? "#241d19"
+            : "#17130f",
+      roughness: 0.85,
+    },
+    { color: kind === "boots" ? "#2b241f" : "#f7f5f0", roughness: 0.9 },
+  ];
+  return parts.map((part, i) => ({
+    ...looks[i],
+    geometry: part.geometry,
+    kind: "shoe" as const,
+  }));
 }
 
 function bone(p: Prepared, name: string) {
@@ -343,42 +748,64 @@ function cached<T>(p: Prepared, key: string, make: () => T): T {
   return value;
 }
 
-function skirt(p: Prepared) {
-  return cached(p, "skirt", () => {
-    const pelvis = p.rest.get("pelvis")!;
+// Free-hanging panel around the hips: a full skirt or the open lower half of a
+// coat. It follows the thighs softly instead of splitting between the legs.
+function skirt(p: Prepared, kind: "skirt" | "coat" = "skirt") {
+  return cached(p, kind, () => {
+    const pelvis = p.rest.get("pelvis")!,
+      R = regions(p),
+      coat = kind === "coat",
+      gap = coat ? 0.24 : 0;
     // hip radius from the body at pelvis height
     let rx = 0.15,
       rz = 0.11;
     for (let i = 0; i < p.world.length / 3; i++) {
       const y = p.world[i * 3 + 1];
-      if (Math.abs(y - (pelvis.y - 0.04)) < 0.015) {
+      if (y < pelvis.y + 0.02 && y > pelvis.y - 0.18 && R.arm[i] < 0) {
         rx = Math.max(rx, Math.abs(p.world[i * 3]));
         rz = Math.max(rz, Math.abs(p.world[i * 3 + 2] - pelvis.z));
       }
     }
-    const top = pelvis.y + 0.1,
-      length = 0.4;
-    const g = new T.CylinderGeometry(1, 1, length, 28, 6, true);
+    const round = (v: number) => Math.sign(v) * Math.abs(v) ** 0.82;
+    const top = pelvis.y + (coat ? 0.09 : 0.1),
+      length = coat ? 0.48 : 0.4,
+      waist = coat ? 0.93 : 0.84;
+    const g = new T.CylinderGeometry(
+      1,
+      1,
+      length,
+      36,
+      8,
+      true,
+      gap,
+      Math.PI * 2 - gap * 2,
+    );
     const pos = g.getAttribute("position");
     for (let i = 0; i < pos.count; i++) {
       const t = 0.5 - pos.getY(i) / length; // 0 top .. 1 bottom
-      const flare = 1.03 + t * 0.26;
+      const angle = Math.atan2(pos.getX(i), pos.getZ(i)),
+        folds = 1 + Math.sin(angle * (coat ? 6 : 11)) * 0.018 * t,
+        // Narrow at the waist, full width at the hips, then a soft flare.
+        hip = waist + (1 - waist) * Math.min(1, (t * length) / 0.13),
+        flare = hip * (1 + t * (coat ? 0.1 : 0.22)) * folds,
+        ease = coat ? 0.032 : 0.02;
       pos.setXYZ(
         i,
-        pos.getX(i) * (rx + 0.012) * flare,
+        round(pos.getX(i)) * (rx + ease) * flare,
         top - t * length,
-        pos.getZ(i) * (rz + 0.02) * flare,
+        round(pos.getZ(i)) * (rz + ease + 0.008) * flare,
       );
     }
     g.computeVertexNormals();
     const origin = new T.Vector3(0, 0, pelvis.z);
     const out = rigidSkinned(p, g, origin, (w) => {
       const t = T.MathUtils.clamp((top - w.y) / length, 0, 1);
-      const side = w.x > 0 ? "thigh_l" : "thigh_r";
-      const lw = Math.min(0.85, t * 1.1) * Math.min(1, Math.abs(w.x) / 0.05);
+      const follow = 0.97 * T.MathUtils.smoothstep(t, 0.08, coat ? 0.42 : 0.5),
+        left = T.MathUtils.smoothstep(w.x, -0.07, 0.07);
       return [
-        [bone(p, "pelvis"), 1 - lw],
-        [bone(p, side), lw],
+        [bone(p, "pelvis"), 1 - follow],
+        [bone(p, "thigh_l"), follow * left],
+        [bone(p, "thigh_r"), follow * (1 - left)],
       ];
     });
     g.dispose();
@@ -446,25 +873,50 @@ function hood(p: Prepared) {
     return out;
   });
 }
-function drawstrings(p: Prepared) {
-  return cached(p, "drawstrings", () => {
-    const n = neckRing(p);
-    const front = frontAt(p, n.y - 0.07, 0.04);
-    const parts = [-1, 1].map((s) => {
-      const g = new T.CylinderGeometry(0.0035, 0.0035, 0.13, 5);
-      g.translate(s * 0.035, -0.065, front + 0.022);
-      return g;
+function tie(p: Prepared) {
+  return cached(p, "tie", () => {
+    const top = p.rest.get("neck_01")!.y - 0.012,
+      rows = 12,
+      length = 0.3,
+      position: number[] = [],
+      index: number[] = [];
+    let last = Infinity;
+    const profile = Array.from({ length: rows + 1 }, (_, r) =>
+      frontAt(p, top - (r / rows) * length, 0.02),
+    ).map(
+      (z, r, all) =>
+        (all[Math.max(0, r - 1)] + z + all[Math.min(rows, r + 1)]) / 3,
+    );
+    for (let r = 0; r <= rows; r++) {
+      const t = r / rows,
+        half = r === 0 ? 0.015 : 0.01 + 0.014 * t;
+      last = profile[r] + (r === 0 ? 0.021 : 0.014);
+      for (const s of [-1, 0, 1])
+        position.push(s * half, top - t * length, last + (s ? 0 : 0.004));
+    }
+    for (let r = 0; r < rows; r++)
+      for (let c = 0; c < 2; c++) {
+        const i = r * 3 + c;
+        index.push(i, i + 3, i + 1, i + 1, i + 3, i + 4);
+      }
+    const g = new T.BufferGeometry();
+    g.setAttribute("position", new T.Float32BufferAttribute(position, 3));
+    g.setIndex(index);
+    g.computeVertexNormals();
+    const chest = p.rest.get("spine_03")!.y,
+      mid = p.rest.get("spine_02")!.y;
+    const out = rigidSkinned(p, g, new T.Vector3(), (w) => {
+      const t = T.MathUtils.clamp((w.y - mid) / (chest - mid), 0, 1);
+      return [
+        [bone(p, "spine_03"), t],
+        [bone(p, "spine_02"), 1 - t],
+      ];
     });
-    const g = merge(parts);
-    for (const part of parts) part.dispose();
-    const out = rigidSkinned(p, g, new T.Vector3(0, n.y - 0.01, 0), () => [
-      [bone(p, "spine_03"), 1],
-    ]);
     g.dispose();
-    const colors = new Float32Array(
-      out.getAttribute("position").count * 3,
-    ).fill(1.35);
-    out.setAttribute("color", new T.BufferAttribute(colors, 3));
+    out.setAttribute(
+      "color",
+      new T.BufferAttribute(new Float32Array(position.length).fill(1), 3),
+    );
     return out;
   });
 }
@@ -910,7 +1362,10 @@ export function brows(p: Prepared, a: Avatar3D): Part {
         v = new T.Vector3();
       for (let i = 0; i < pos.count; i++) {
         v.fromBufferAttribute(pos, i);
-        v.y += Math.max(0, 1 - Math.abs(v.x) / 0.045) * 0.0035;
+        // The masculine head sculpts a frown: lift it further.
+        v.y +=
+          Math.max(0, 1 - Math.abs(v.x) / 0.045) *
+          (p.base === "m" ? 0.0075 : 0.0035);
         pos.setXYZ(i, v.x, v.y, v.z);
       }
     }

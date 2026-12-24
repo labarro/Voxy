@@ -4,7 +4,7 @@ import { writeFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 import type { TrucoView } from "../src/shared/truco";
 import { tableSeat, GAME_TABLES, tableCamera } from "../src/shared/gameTables";
-import { cardMotion } from "../src/shared/cardMotion";
+import { cardFan } from "../src/shared/cardMotion";
 import * as T from "three";
 async function main() {
   const h = await gameClients(4, "truco-app", 43187),
@@ -96,7 +96,7 @@ async function main() {
       cam.position.set(view.position.x, view.position.y, view.position.z);
       cam.lookAt(view.target.x, view.target.y, view.target.z);
       cam.updateMatrixWorld(true);
-      const target = cardMotion(own, s.turn, own.clock).left,
+      const target = cardFan(s.turn),
         point = new T.Vector3(target.x, target.y, target.z).project(cam);
       await p.mouse.click(
         box.x + ((point.x + 1) * box.width) / 2,

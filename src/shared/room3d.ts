@@ -100,6 +100,18 @@ export function nearBar(preset: RoomPreset, x: number, z: number) {
     Math.abs(z - BAR.z) < BAR.halfZ + 0.6
   );
 }
+// How far behind the seat anchor the hips rest, so backs meet the backrest and
+// knees clear the furniture in front.
+export const seatBack = (seat: Seat | undefined) =>
+  !seat || seat.game
+    ? 0.05
+    : seat.kind === "sofa"
+      ? 0.05
+      : seat.kind === "stool"
+        ? 0.03
+        : seat.kind === "puff"
+          ? 0.06
+          : 0.2;
 export const seatHeight = (seat: Seat | undefined) =>
   !seat
     ? 0.5

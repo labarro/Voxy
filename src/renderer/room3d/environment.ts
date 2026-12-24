@@ -138,9 +138,9 @@ export function placeSeats(
   for (const seat of all.filter((s) => s.game)) {
     const chair = diningChair(kit);
     chair.position.set(
-      seat.x - Math.sin(seat.yaw) * 0.12,
+      seat.x - Math.sin(seat.yaw) * 0.05,
       0,
-      seat.z - Math.cos(seat.yaw) * 0.12,
+      seat.z - Math.cos(seat.yaw) * 0.05,
     );
     chair.rotation.y = seat.yaw;
     scene.add(chair);
@@ -645,7 +645,7 @@ export function buildEnvironment(
   key.shadow.camera.near = 0.5;
   key.shadow.camera.far = 30;
   key.shadow.bias = -0.0002;
-  key.shadow.normalBias = 0.03;
+  key.shadow.normalBias = 0.055;
   key.shadow.mapSize.set(1024, 1024);
   key.shadow.radius = 4;
   scene.add(key, key.target);
@@ -1069,7 +1069,7 @@ export function buildEnvironment(
     }
     // conversation zone
     const rug = kit.rug(8.6, 6.4, p.rug, 2);
-    rug.position.set(0, 0.012, 1.2);
+    rug.position.set(0, -0.003, 1.2);
     decor.add(rug);
     const table = kit.coffeeTable(2.5, 1.15);
     table.position.set(0, 0, -0.2);
@@ -1092,7 +1092,7 @@ export function buildEnvironment(
       5,
       true,
     );
-    nookRug.position.set(-8, 0.012, 2.5);
+    nookRug.position.set(-8, -0.003, 2.5);
     decor.add(nookRug);
     const round = kit.roundTable(0.62, 0.62);
     round.position.set(-8, 0, 2.5);
@@ -1117,7 +1117,7 @@ export function buildEnvironment(
     decor.add(nookPoint);
     // games corner rug + pendants over truco/chess
     const games = kit.rug(10.5, 4.6, ["#3a2a22", "#d4a24c", "#2f5a63"], 9);
-    games.position.set(-2.5, 0.012, 8.5);
+    games.position.set(-2.5, -0.003, 8.5);
     decor.add(games);
     for (const [gx, gz] of [
       [-6.6, 8.1],

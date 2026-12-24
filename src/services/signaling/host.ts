@@ -28,7 +28,12 @@ import { seats, walkable, spawnPose } from "../../shared/room3d";
 import { POOL, PoolGame } from "../../shared/pool";
 import { poolStroke } from "../../shared/poolMotion";
 import { GameRoom } from "./gameRoom";
-import { tableSeat, tableSeats, GAME_TABLES } from "../../shared/gameTables";
+import {
+  tableApproach,
+  tableSeat,
+  tableSeats,
+  GAME_TABLES,
+} from "../../shared/gameTables";
 export class RoomHost {
   private poolGames = new Map<string, PoolGame>();
   private gameRooms = new Map<string, GameRoom>();
@@ -838,9 +843,7 @@ export class RoomHost {
           const reserved = games.seat(p.profile.id);
           games.leave(c.game, p.profile.id);
           if (reserved) {
-            const seat = tableSeat(reserved.game, reserved.index);
-            const x = seat.x + Math.cos(seat.yaw) * 0.75,
-              z = seat.z - Math.sin(seat.yaw) * 0.75;
+            const { x, z } = tableApproach(reserved.game, reserved.index);
             p.roomPose = { ...p.roomPose, x, z, seat: null, moving: false };
           }
         } else games.act(c, p.profile.id, Date.now());

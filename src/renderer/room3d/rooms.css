@@ -123,7 +123,11 @@
   padding: 9px 8px;
 }
 .room-hud-menu button[aria-pressed="true"] {
-  background: color-mix(in srgb, var(--accent, var(--accent-readable)) 20%, transparent);
+  background: color-mix(
+    in srgb,
+    var(--accent, var(--accent-readable)) 20%,
+    transparent
+  );
 }
 .room-hud-menu small {
   display: block;
@@ -303,7 +307,11 @@
   color: var(--vx-danger-ink);
 }
 .room-dock .is-active {
-  background: color-mix(in srgb, var(--accent, var(--accent-readable)) 26%, transparent);
+  background: color-mix(
+    in srgb,
+    var(--accent, var(--accent-readable)) 26%,
+    transparent
+  );
 }
 .room-dock .room-disconnect {
   background: #b05d7133;
@@ -484,7 +492,8 @@ dialog:has(.avatar-creator) > header h2 {
   border-radius: 20px;
   overflow: hidden;
   background:
-    radial-gradient(ellipse at 50% 55%, #60747638, transparent 66%), var(--vx-panel);
+    radial-gradient(ellipse at 50% 55%, #60747638, transparent 66%),
+    var(--vx-panel);
 }
 .creator-name {
   position: absolute;
@@ -617,7 +626,11 @@ dialog:has(.avatar-creator) > header h2 {
 }
 .creator-controls [role="tab"][aria-selected="true"] {
   color: var(--accent, var(--accent-readable));
-  background: color-mix(in srgb, var(--accent, var(--accent-readable)) 12%, transparent);
+  background: color-mix(
+    in srgb,
+    var(--accent, var(--accent-readable)) 12%,
+    transparent
+  );
 }
 .creator-panel {
   padding: 17px 0 0;
@@ -1211,7 +1224,11 @@ dialog:has(.avatar-creator) > header h2 {
   transform: translateX(-50%);
   width: min(590px, calc(100% - 36px));
   padding: 12px 16px;
-  background: color-mix(in srgb, var(--bg-elevated, var(--vx-panel)) 94%, transparent);
+  background: color-mix(
+    in srgb,
+    var(--bg-elevated, var(--vx-panel)) 94%,
+    transparent
+  );
   border: 1px solid #a5c0b044;
   border-radius: 12px;
   box-shadow: 0 12px 32px #0005;
@@ -1491,8 +1508,7 @@ dialog:has(.avatar-creator) > header h2 {
   color: #15171b;
   background:
     radial-gradient(circle at 50% 50%, #f8f4ea 0 4.5px, transparent 5px),
-    radial-gradient(circle at 35% 30%, #ffffff55, transparent 55%),
-    var(--ball);
+    radial-gradient(circle at 35% 30%, #ffffff55, transparent 55%), var(--ball);
   box-shadow: inset 0 -2px 3px #0005;
 }
 .pool-chip.stripe {
@@ -1669,4 +1685,107 @@ dialog:has(.avatar-creator) > header h2 {
 .room-drink-actions button {
   padding: 6px 10px;
   border-radius: 11px;
+}
+
+/* 1.8 · Game panels are slim bars: faces, cards and the cloth stay visible */
+.room3d .table-game-hud {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  width: max-content;
+  max-width: calc(100% - 36px);
+  min-height: 48px;
+  padding: 6px 8px 6px 16px;
+  background: color-mix(in srgb, var(--vx-elevated) 86%, transparent);
+  border: 1px solid var(--vx-hairline-float);
+  border-radius: var(--r-l);
+  box-shadow: var(--shadow-float);
+  backdrop-filter: blur(18px) saturate(1.2);
+}
+.table-game-hud header {
+  display: contents;
+}
+.table-game-hud header strong {
+  font-family: var(--font-display);
+}
+.table-game-hud header span {
+  color: var(--text-secondary);
+  font-size: var(--fs-caption);
+}
+.table-game-hud header button {
+  order: 9;
+  margin-left: 0;
+}
+.table-game-hud p {
+  margin: 0;
+}
+.table-game-hud .table-game-hint {
+  font-size: var(--fs-caption);
+}
+.table-game-hud p[role="alert"] {
+  order: 10;
+  flex-basis: 100%;
+  color: var(--vx-danger-ink);
+}
+.table-game-controls:empty {
+  display: none;
+}
+.table-game-hud button {
+  min-height: 32px;
+  border-color: var(--vx-hairline-float);
+  border-radius: var(--r-m);
+  background: var(--vx-fill);
+}
+.table-game-controls select {
+  min-height: 32px;
+  padding-block: 4px;
+}
+.room-playing .room-hud-top {
+  top: 74px;
+}
+.room-playing .game-hud.pool-hud {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 14px;
+  width: min(860px, calc(100% - 32px));
+  padding: 8px 12px;
+}
+.room-playing .pool-hud > * {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.room-playing .pool-hud > .game-hud-title {
+  grid-column: 1;
+}
+.room-playing .pool-hud > .pool-players {
+  grid-column: 2;
+  margin: 0;
+}
+.room-playing .pool-player {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  padding: 5px 10px;
+}
+.room-playing .pool-hud > .pool-chips-table {
+  grid-column: 1;
+}
+.room-playing .pool-hud > .pool-chips-table + .pool-message {
+  grid-column: 2;
+}
+.room-playing:has(.pool-hud) .room-hud-top {
+  top: 150px;
+}
+.table-game-hud .table-game-controls label {
+  flex-direction: row;
+  margin: 0;
+  white-space: nowrap;
+  font-size: var(--fs-caption);
+}
+.table-game-hud .table-game-controls select {
+  width: auto;
+  margin: 0;
 }

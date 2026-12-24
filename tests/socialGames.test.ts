@@ -8,7 +8,7 @@ import { io, type Socket } from "socket.io-client";
 import { Store } from "../src/database/store";
 import { RoomHost } from "../src/services/signaling/host";
 import { commandSchema } from "../src/shared/validation";
-import { tableSeat } from "../src/shared/gameTables";
+import { tableApproach } from "../src/shared/gameTables";
 import { spawnPose } from "../src/shared/room3d";
 import { cardId } from "../src/shared/truco";
 import { walkPath, clearWalk } from "../src/shared/navigation";
@@ -103,15 +103,15 @@ test("four authenticated sockets receive private hands; spectators/channels cann
     );
     for (let i = 0; i < 5; i++) {
       assert((await command(i, { type: "voice", channelId: channel.id })).ok);
-      const seat = tableSeat("truco", i % 4);
+      const beside = tableApproach("truco", i % 4);
       assert(
         (
           await command(i, {
             type: "room.pose",
             pose: {
               ...spawnPose(),
-              x: i < 4 ? seat.x + Math.cos(seat.yaw) * 0.78 : 10,
-              z: i < 4 ? seat.z - Math.sin(seat.yaw) * 0.78 : 10,
+              x: i < 4 ? beside.x : 10,
+              z: i < 4 ? beside.z : 10,
             },
           })
         ).ok,

@@ -664,6 +664,8 @@ export type GarmentSpec = {
   color?: (i: number, out: T.Color) => void;
   smooth?: number;
   flatten?: number;
+  // Final shaping of the cloth surface (rest pose, metres).
+  drape?: (v: T.Vector3) => void;
 };
 
 // Builds a skinned shell over the covered body area. Shells share the body's
@@ -677,13 +679,54 @@ export function shell(p: Prepared, spec: GarmentSpec) {
     count = p.world.length / 3;
   const f = new Float32Array(count);
   for (let i = 0; i < count; i++) f[i] = spec.field(i);
+  // Boundary triangles are clipped exactly on the zero crossing: hems, cuffs
+  // and necklines are straight cuts instead of whole-triangle steps. Cut
+  // vertices interpolate every attribute between their two body vertices.
+  const cuts: { a: number; b: number; t: number }[] = [],
+    cutIds = new Map<string, number>();
+  const cut = (inside: number, outside: number) => {
+    const id =
+      inside < outside ? `${inside}:${outside}` : `${outside}:${inside}`;
+    let v = cutIds.get(id);
+    if (v === undefined) {
+      v = count + cuts.length;
+      cutIds.set(id, v);
+      cuts.push({
+        a: inside,
+        b: outside,
+        t: f[inside] / (f[inside] - f[outside]),
+      });
+    }
+    return v;
+  };
   const tris: number[] = [];
   for (let t = 0; t < index.count; t += 3) {
-    const a = index.getX(t),
-      b = index.getX(t + 1),
-      c = index.getX(t + 2);
-    if (f[a] < 0 || f[b] < 0 || f[c] < 0) tris.push(a, b, c);
+    const tri = [index.getX(t), index.getX(t + 1), index.getX(t + 2)];
+    if (tri.every((v) => f[v] < 0)) {
+      tris.push(...tri);
+      continue;
+    }
+    if (tri.every((v) => f[v] >= 0)) continue;
+    const poly: number[] = [];
+    for (let e = 0; e < 3; e++) {
+      const u = tri[e],
+        o = tri[(e + 1) % 3];
+      if (f[u] < 0) poly.push(u);
+      if (f[u] < 0 !== f[o] < 0) poly.push(f[u] < 0 ? cut(u, o) : cut(o, u));
+    }
+    for (let k = 2; k < poly.length; k++)
+      tris.push(poly[0], poly[k - 1], poly[k]);
   }
+  const mixed = (data: Float32Array, v: number, k: number) => {
+    if (v < count) return data[v * 3 + k];
+    const { a, b, t } = cuts[v - count];
+    return data[a * 3 + k] + (data[b * 3 + k] - data[a * 3 + k]) * t;
+  };
+  const thicknessOf = (v: number) => {
+    if (v < count) return spec.thickness(v);
+    const { a, b, t } = cuts[v - count];
+    return spec.thickness(a) * (1 - t) + spec.thickness(b) * t;
+  };
   // Compact vertices.
   const remap = new Map<number, number>(),
     order: number[] = [];
@@ -704,13 +747,13 @@ export function shell(p: Prepared, spec: GarmentSpec) {
   // Welded smoothing groups (UV seams duplicate positions).
   const weld = new Map<string, number[]>();
   const keyOf = (i: number) =>
-    `${Math.round(p.world[i * 3] * 2000)},${Math.round(p.world[i * 3 + 1] * 2000)},${Math.round(p.world[i * 3 + 2] * 2000)}`;
+    [0, 1, 2].map((k) => Math.round(mixed(p.world, i, k) * 2000)).join();
   const wp = new Float32Array(n * 3),
     wn = new Float32Array(n * 3);
   order.forEach((v, j) => {
     for (let k = 0; k < 3; k++) {
-      wp[j * 3 + k] = p.world[v * 3 + k];
-      wn[j * 3 + k] = p.normals[v * 3 + k];
+      wp[j * 3 + k] = mixed(p.world, v, k);
+      wn[j * 3 + k] = mixed(p.normals, v, k);
     }
     const k = keyOf(v);
     const list = weld.get(k) ?? [];
@@ -733,34 +776,11 @@ export function shell(p: Prepared, spec: GarmentSpec) {
   }
   for (let j = 0; j < n; j++) {
     const v = order[j],
-      t = spec.thickness(v);
+      t = thicknessOf(v);
     for (let k = 0; k < 3; k++) wp[j * 3 + k] += wn[j * 3 + k] * t;
   }
-  // Snap outside vertices of boundary triangles onto the zero crossing.
-  const sum = new Float32Array(n * 3),
-    hits = new Uint16Array(n);
-  for (let t = 0; t < tris.length; t += 3)
-    for (let e = 0; e < 3; e++) {
-      const u = tris[t + e];
-      if (f[u] < 0) continue;
-      for (const o of [tris[t + ((e + 1) % 3)], tris[t + ((e + 2) % 3)]]) {
-        if (f[o] >= 0) continue;
-        const ju = remap.get(u)!,
-          jo = remap.get(o)!,
-          k = f[u] / (f[u] - f[o]);
-        for (let d = 0; d < 3; d++)
-          sum[ju * 3 + d] +=
-            wp[ju * 3 + d] + (wp[jo * 3 + d] - wp[ju * 3 + d]) * k;
-        hits[ju]++;
-      }
-    }
   const pinned = new Uint8Array(n);
-  for (let j = 0; j < n; j++) {
-    if (f[order[j]] < 0) continue;
-    pinned[j] = 1;
-    if (hits[j])
-      for (let d = 0; d < 3; d++) wp[j * 3 + d] = sum[j * 3 + d] / hits[j];
-  }
+  for (let j = 0; j < n; j++) pinned[j] = order[j] >= count ? 1 : 0;
   if (spec.smooth) {
     // Taubin smoothing over welded adjacency removes toes/abs detail without
     // shrinking the garment; hem vertices stay pinned on their line.
@@ -768,12 +788,6 @@ export function shell(p: Prepared, spec: GarmentSpec) {
       { length: n },
       () => new Set(),
     );
-    const group = new Int32Array(n);
-    let g = 0;
-    for (const list of weld.values()) {
-      for (const j of list) group[j] = g;
-      g++;
-    }
     for (let t = 0; t < tris.length; t += 3) {
       const a = remap.get(tris[t])!,
         b = remap.get(tris[t + 1])!,
@@ -787,8 +801,9 @@ export function shell(p: Prepared, spec: GarmentSpec) {
     const bodyP = new Float32Array(n * 3),
       minT = new Float32Array(n);
     for (let j = 0; j < n; j++) {
-      bodyP.set(p.world.subarray(order[j] * 3, order[j] * 3 + 3), j * 3);
-      minT[j] = spec.thickness(order[j]) * 0.75;
+      for (let k = 0; k < 3; k++)
+        bodyP[j * 3 + k] = mixed(p.world, order[j], k);
+      minT[j] = thicknessOf(order[j]) * 0.75;
     }
     for (let it = 0; it < spec.smooth; it++) {
       const factor = 0.6;
@@ -836,7 +851,13 @@ export function shell(p: Prepared, spec: GarmentSpec) {
           wp.set([x / list.length, y / list.length, z / list.length], j * 3);
       }
     }
-    void group;
+  }
+  if (spec.drape) {
+    const point = new T.Vector3();
+    for (let j = 0; j < n; j++) {
+      spec.drape(point.fromArray(wp, j * 3));
+      point.toArray(wp, j * 3);
+    }
   }
   if (spec.flatten !== undefined)
     for (let j = 0; j < n; j++)
@@ -845,20 +866,40 @@ export function shell(p: Prepared, spec: GarmentSpec) {
   const nInv = new T.Matrix3().getNormalMatrix(inv);
   const tv = new T.Vector3();
   for (let j = 0; j < n; j++) {
-    const v = order[j];
+    const v = order[j],
+      { a, b, t } = v < count ? { a: v, b: v, t: 0 } : cuts[v - count];
     tv.fromArray(wp, j * 3).applyMatrix4(inv);
     position.set([tv.x, tv.y, tv.z], j * 3);
     tv.fromArray(wn, j * 3)
       .applyMatrix3(nInv)
       .normalize();
     normal.set([tv.x, tv.y, tv.z], j * 3);
-    uv.set([suv.getX(v), suv.getY(v)], j * 2);
-    for (let k = 0; k < 4; k++) {
-      skinIndex[j * 4 + k] = p.skinIndex.getComponent(v, k);
-      skinWeight[j * 4 + k] = p.skinWeight.getComponent(v, k);
-    }
+    uv.set(
+      [
+        T.MathUtils.lerp(suv.getX(a), suv.getX(b), t),
+        T.MathUtils.lerp(suv.getY(a), suv.getY(b), t),
+      ],
+      j * 2,
+    );
+    const influences = new Map<number, number>();
+    for (const [source, share] of [
+      [a, 1 - t],
+      [b, t],
+    ])
+      for (let k = 0; k < 4; k++) {
+        const w = p.skinWeight.getComponent(source, k) * share;
+        if (w <= 0) continue;
+        const bone = p.skinIndex.getComponent(source, k);
+        influences.set(bone, (influences.get(bone) ?? 0) + w);
+      }
+    const strongest = [...influences].sort((x, y) => y[1] - x[1]).slice(0, 4),
+      total = strongest.reduce((sum, e) => sum + e[1], 0) || 1;
+    strongest.forEach(([bone, w], k) => {
+      skinIndex[j * 4 + k] = bone;
+      skinWeight[j * 4 + k] = w / total;
+    });
     c.setRGB(1, 1, 1);
-    spec.color?.(v, c);
+    spec.color?.(a, c);
     color.set([c.r, c.g, c.b], j * 3);
   }
   const geo = new T.BufferGeometry();
@@ -891,6 +932,32 @@ export function shell(p: Prepared, spec: GarmentSpec) {
   geo.boundingSphere!.radius *= 2;
   p.cache.set(key, geo);
   return geo;
+}
+
+// Seam duplicates share one normal, so UV seams never show as shading lines.
+export function weldNormals(geo: T.BufferGeometry) {
+  const pos = geo.getAttribute("position"),
+    nrm = geo.getAttribute("normal"),
+    groups = new Map<string, number[]>();
+  geo.computeBoundingSphere();
+  const unit = 5000 / Math.max(1e-6, geo.boundingSphere!.radius);
+  for (let i = 0; i < pos.count; i++) {
+    const key = [pos.getX(i), pos.getY(i), pos.getZ(i)]
+      .map((n) => Math.round(n * unit))
+      .join();
+    const list = groups.get(key);
+    if (list) list.push(i);
+    else groups.set(key, [i]);
+  }
+  const v = new T.Vector3(),
+    sum = new T.Vector3();
+  for (const list of groups.values()) {
+    if (list.length < 2) continue;
+    sum.set(0, 0, 0);
+    for (const i of list) sum.add(v.fromBufferAttribute(nrm, i));
+    sum.normalize();
+    for (const i of list) nrm.setXYZ(i, sum.x, sum.y, sum.z);
+  }
 }
 
 // Body geometry with fully covered triangles removed, so skin never pokes

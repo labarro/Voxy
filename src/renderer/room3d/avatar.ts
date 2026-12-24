@@ -27,8 +27,23 @@ import {
   type Part,
 } from "./avatarParts";
 import { boneIK } from "./boneIK";
+import { HandRig, type Grip } from "./handRig";
+import type { HandGoal, TableMotion } from "../../shared/tableMotion";
 
 export type HeldDrink = "can" | "bottle" | "mug";
+
+// A hand placement in world space: the chosen contact point lands on `at` with
+// the fingers along `finger` and the palm facing `palm`.
+type HandTarget = {
+  at: T.Vector3;
+  finger: T.Vector3;
+  palm: T.Vector3;
+  // Contact offset from the palm centre, in metres: [fingers, palm, thumb].
+  offset?: [number, number, number];
+  pinch?: number;
+  pole?: T.Vector3;
+};
+const SEATED_NECK = { up: 0.42, down: 0.78, side: 0.95 };
 
 // Skinned avatar built from the shared CC0 body rig (see avatarKit.ts). The
 // public surface matches the previous procedural avatar so scene, preview and
@@ -50,7 +65,6 @@ export class SocialAvatar {
   private appearance: Avatar3D;
   private scale: number;
   private handFrames: T.Object3D[] = [];
-  private poolGrip = new T.Group();
   private poolCue: T.Group;
   private cigarette = new T.Group();
   private smoke: T.Sprite[] = [];
@@ -60,7 +74,26 @@ export class SocialAvatar {
   private seated = 0;
   private floor = 0;
   private lean = 0;
-  private forward = 0;
+  private hands!: [HandRig, HandRig];
+  // The mixer only writes bones whose sampled value changed, so procedural
+  // rotations must never survive into the next frame: the clean clip pose is
+  // restored before sampling and corrections are applied on top of it.
+  private clean: { q: T.Quaternion; p: T.Vector3 }[] = [];
+  private posed: T.Quaternion[] = [];
+  private from: T.Quaternion[] = [];
+  private fromBody = new T.Vector3();
+  private posedBody = new T.Vector3();
+  private blend = 1;
+  private blendTime = 0.3;
+  private stateKey = "";
+  private stand = 1;
+  private hang = 1;
+  private gaze = new T.Vector2();
+  private gazeTarget?: T.Vector3;
+  private glance = new T.Vector2();
+  private glanceAt = 0;
+  private seed = Math.random() * 100;
+  private drinkWeight = 0;
   private animation = "idle";
   private speaking = false;
   private talk = 0;
@@ -139,32 +172,15 @@ export class SocialAvatar {
     );
     this.skinned(mouth(p), mouthMat).castShadow = false;
     // Hand frames: world-aligned at rest, origin in the palm.
-    for (const side of ["r", "l"]) {
-      const hand = this.bone(`hand_${side}`),
-        middle = this.bone(`middle_01_${side}`);
+    this.hands = [new HandRig(this.bones, "r"), new HandRig(this.bones, "l")];
+    for (const rig of this.hands) {
+      const hand = this.bone(`hand_${rig.side}`);
       const frame = new T.Object3D();
       hand.add(frame);
       frame.quaternion.copy(
         hand.getWorldQuaternion(new T.Quaternion()).invert(),
       );
-      frame.position.copy(middle.position).multiplyScalar(0.55);
-      // Palm axes from the rest skeleton (world-aligned inside the frame).
-      const rest = (n: string) => this.p.rest.get(n)!;
-      const finger = rest(`middle_01_${side}`)
-        .clone()
-        .sub(rest(`hand_${side}`))
-        .normalize();
-      const thumb = rest(`thumb_01_${side}`)
-        .clone()
-        .sub(rest(`hand_${side}`));
-      const axis = thumb
-        .addScaledVector(finger, -thumb.dot(finger))
-        .normalize();
-      const palm = new T.Vector3().crossVectors(finger, axis).normalize();
-      // Palm faces away from the thumb side's cross product on the left hand.
-      if (side === "l") palm.negate();
-      if (palm.y > 0.3) palm.negate();
-      frame.userData = { finger, axis, palm };
+      frame.position.copy(rig.centre);
       this.handFrames.push(frame);
     }
     this.mixer = new T.AnimationMixer(root);
@@ -176,12 +192,16 @@ export class SocialAvatar {
       }
       this.actions.set(name, action);
     }
+    this.clean = bones.map((b) => ({
+      q: b.quaternion.clone(),
+      p: b.position.clone(),
+    }));
+    this.posed = bones.map((b) => b.quaternion.clone());
+    this.from = bones.map((b) => b.quaternion.clone());
     this.fade("Idle_Loop", 0);
     this.mixer.update(Math.random() * 2);
     // Held props live in the right hand frame (index 0).
-    this.poolGrip.name = "pool-grip";
-    this.handFrames[0].add(this.poolGrip);
-    this.poolCue = playingCue(this.r, this.poolGrip);
+    this.poolCue = playingCue(this.r, this.handFrames[0]);
     this.poolCue.visible = false;
     this.buildCigarette();
     for (const kind of ["can", "bottle", "mug"] as HeldDrink[]) {
@@ -297,12 +317,21 @@ export class SocialAvatar {
     (ember.material as T.MeshStandardMaterial).emissive = new T.Color(
       "#ff5a1c",
     );
-    const axes = this.handFrames[0].userData as Record<string, T.Vector3>;
-    g.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), axes.finger);
+    // Between the index and middle fingers, pointing out of the back of the hand.
+    const rig = this.hands[0];
+    g.quaternion.setFromUnitVectors(
+      new T.Vector3(0, 0, 1),
+      rig.palm
+        .clone()
+        .multiplyScalar(-1)
+        .addScaledVector(rig.finger, 0.5)
+        .normalize(),
+    );
     g.position
-      .copy(axes.finger)
-      .multiplyScalar(0.045)
-      .addScaledVector(axes.palm, 0.012);
+      .copy(rig.finger)
+      .multiplyScalar(0.085)
+      .addScaledVector(rig.thumb, 0.012)
+      .addScaledVector(rig.palm, 0.006);
     g.visible = false;
     this.handFrames[0].add(g);
     const canvas = document.createElement("canvas");
@@ -460,15 +489,23 @@ export class SocialAvatar {
   setHeld(kind: HeldDrink | null | undefined) {
     this.held = kind ?? null;
   }
+  // Point the person is paying attention to (someone talking, the TV...).
+  setGaze(target?: T.Vector3) {
+    this.gazeTarget = target;
+  }
   handWorld(index: number) {
     const frame = this.handFrames[index] ?? this.handFrames[0];
     frame.updateWorldMatrix(true, false);
     return frame.getWorldPosition(new T.Vector3());
   }
-  // Point in avatar space (unscaled metres, +Z front) → world.
+  // Point avatar space (unscaled metres, +Z front) → world.
   private local(x: number, y: number, z: number) {
     return this.group.localToWorld(new T.Vector3(x, y, z));
   }
+  private dir(x: number, y: number, z: number) {
+    return new T.Vector3(x, y, z).applyQuaternion(this.facing);
+  }
+  private facing = new T.Quaternion();
   private fade(name: ClipName | string, duration = 0.3, timeScale = 1) {
     const next = this.actions.get(name) ?? this.actions.get("Idle_Loop")!;
     next.timeScale = timeScale;
@@ -498,12 +535,8 @@ export class SocialAvatar {
     showSmoke = true,
     poolRig?: ReturnType<typeof poolStroke>,
     carryCue = false,
-    cards?: {
-      left: { x: number; y: number; z: number };
-      right: { x: number; y: number; z: number };
-      lean: number;
-      forward?: number;
-    },
+    table?: TableMotion,
+    seatBack = 0.04,
   ) {
     this.time += dt;
     const alpha = 1 - Math.exp(-dt * 10);
@@ -545,13 +578,33 @@ export class SocialAvatar {
     const speed =
       preview === "walk" ? this.p.speeds.walk * this.scale : this.speed;
     const floorSit =
-      emote === "sitfloor" && !moving && !seated && !poolRig && !cards;
-    this.seated = T.MathUtils.lerp(this.seated, seated ? 1 : 0, alpha);
-    this.floor = T.MathUtils.lerp(this.floor, floorSit ? 1 : 0, alpha);
+      emote === "sitfloor" && !moving && !seated && !poolRig && !table;
+    // Sitting down takes a moment; the hips travel with the clip crossfade.
+    const settle = 1 - Math.exp(-dt * 6);
+    this.seated = T.MathUtils.lerp(this.seated, seated ? 1 : 0, settle);
+    this.floor = T.MathUtils.lerp(this.floor, floorSit ? 1 : 0, settle);
+    // Any change of activity eases out of the pose currently on screen.
+    const drink = !poolRig && !table ? this.held : null;
+    const key = [
+      table ? "table" : poolRig ? "pool" : seated ? "seat" : floorSit,
+      emote,
+      drink,
+      carryCue && !poolRig,
+      moving,
+    ].join();
+    if (key !== this.stateKey) {
+      if (this.stateKey) {
+        this.posed.forEach((q, i) => this.from[i].copy(q));
+        this.fromBody.copy(this.posedBody);
+        this.blend = 0;
+        this.blendTime = seated || table || floorSit ? 0.42 : 0.28;
+      }
+      this.stateKey = key;
+    }
     // ----- base clip
     const walkSpeed = this.p.speeds.walk * this.scale,
       jogSpeed = this.p.speeds.jog * this.scale;
-    if (seated || cards || floorSit)
+    if (seated || table || floorSit)
       this.fade(
         this.speaking ? "Sitting_Talking_Loop" : "Sitting_Idle_Loop",
         0.4,
@@ -579,120 +632,534 @@ export class SocialAvatar {
       this.current.timeScale = T.MathUtils.clamp(speed / walkSpeed, 0.6, 1.6);
     if (this.current && this.currentName.startsWith("Jog"))
       this.current.timeScale = T.MathUtils.clamp(speed / jogSpeed, 0.7, 1.4);
+    this.skeleton.bones.forEach((b, i) => {
+      b.quaternion.copy(this.clean[i].q);
+      b.position.copy(this.clean[i].p);
+    });
     this.mixer.update(dt);
+    this.skeleton.bones.forEach((b, i) => {
+      this.clean[i].q.copy(b.quaternion);
+      this.clean[i].p.copy(b.position);
+    });
     // ----- placement
-    const sitOffset = seatHeight - this.p.sitHeight * this.scale;
-    this.body.position.y =
-      this.seated * sitOffset +
-      this.floor * (0.02 - this.p.sitHeight * this.scale) +
-      (poolRig ? -0.06 : 0);
-    this.body.position.z = this.seated * (-this.p.sitBack * this.scale - 0.04);
-    this.rig.updateMatrixWorld(true);
-    const up = new T.Vector3(0, 1, 0);
-    const yaw = this.group.getWorldQuaternion(new T.Quaternion());
-    const right = new T.Vector3(1, 0, 0).applyQuaternion(yaw);
-    // ----- torso lean (pool, cards)
-    const leanTarget = poolRig ? 1.08 : (cards?.lean ?? 0);
-    this.lean = T.MathUtils.lerp(this.lean, leanTarget, alpha);
-    this.forward = T.MathUtils.lerp(
-      this.forward,
-      poolRig ? 0.1 : (cards?.forward ?? 0) * 0.5,
-      alpha,
+    const h = this.scale / AVATAR_SCALE,
+      still = !seated && !moving && !floorSit,
+      dancing = emote === "dance" || emote === "celebrate",
+      style = this.appearance.idle ?? "relaxed",
+      wave = this.time + this.seed;
+    const ease = (from: number, to: number, rate: number) =>
+      T.MathUtils.lerp(from, to, 1 - Math.exp(-dt * rate));
+    this.stand = ease(this.stand, still && !dancing ? 1 : 0, 9);
+    this.hang = ease(
+      this.hang,
+      still && !dancing && !this.speaking && emote !== "laugh" ? 1 : 0,
+      7,
     );
-    if (this.lean > 0.002) {
-      this.rotateWorld(this.bone("spine_01"), right, this.lean * 0.45);
-      this.rotateWorld(this.bone("spine_02"), right, this.lean * 0.3);
-      this.rotateWorld(this.bone("spine_03"), right, this.lean * 0.18);
-      this.rotateWorld(this.bone("Head"), right, -this.lean * 0.55);
-      if (poolRig) {
-        this.rotateWorld(this.bone("pelvis"), right, 0.12);
-        for (const s of ["l", "r"]) {
-          this.rotateWorld(this.bone(`thigh_${s}`), right, -0.22);
-          this.rotateWorld(this.bone(`calf_${s}`), right, 0.3);
-        }
-      }
-    }
-    this.body.position.z += this.forward;
-    this.body.position.x = 0;
-    if (!poolRig && !cards) this.poolShift.multiplyScalar(0.8);
-    // The source idle looks at the floor; lift the gaze towards people.
-    if (!poolRig && !cards) this.rotateWorld(this.bone("Head"), right, -0.13);
-    // ----- floor sitting: legs forward along the floor
-    if (this.floor > 0.02) {
+    const sitHeight = this.p.sitHeight * this.scale;
+    const sway =
+      style === "lively" ? 0.022 : style === "confident" ? 0.008 : 0.013;
+    this.body.position.set(
+      Math.sin(wave * (style === "lively" ? 0.9 : 0.55)) * sway * this.stand,
+      this.seated * (seatHeight - sitHeight) +
+        this.floor * (0.02 - sitHeight) -
+        (poolRig ? 0.07 : 0),
+      this.seated * (-this.p.sitBack * this.scale - seatBack),
+    );
+    if (style === "lively" && !poolRig)
+      this.body.position.y -=
+        Math.abs(Math.sin(wave * 1.8)) * 0.012 * this.stand;
+    this.group.getWorldQuaternion(this.facing);
+    this.rig.updateMatrixWorld(true);
+    // ----- feet: planted before the torso moves, solved after it
+    const feet = this.footTargets(poolRig, seatHeight, h);
+    // ----- torso
+    const breathing = Math.sin(wave * 1.35) * 0.008;
+    this.lean = ease(this.lean, poolRig ? 1.08 : table ? 0.08 : 0, 9);
+    this.hinge(this.lean, !!poolRig);
+    this.rotateWorld(
+      this.bone("spine_02"),
+      this.dir(1, 0, 0),
+      breathing - (style === "confident" ? 0.07 * this.stand : 0),
+    );
+    if (floorSit || this.floor > 0.02)
       for (const s of ["l", "r"]) {
-        this.rotateWorld(this.bone(`calf_${s}`), right, -1.2 * this.floor);
+        this.rotateWorld(
+          this.bone(`calf_${s}`),
+          this.dir(1, 0, 0),
+          -1.2 * this.floor,
+        );
         this.rotateWorld(
           this.bone(`thigh_${s}`),
-          new T.Vector3(0, 1, 0).applyQuaternion(yaw),
+          this.dir(0, 1, 0),
           (s === "l" ? 0.15 : -0.15) * this.floor,
         );
       }
-    }
-    this.rig.updateMatrixWorld(true);
-    // ----- arms
+    // ----- hands: fingers first, because contact points depend on them
     this.cigarette.visible =
-      emote === "smoke" && showSmoke && !poolRig && !cards;
-    const drink = !poolRig && !cards ? this.held : null;
+      emote === "smoke" && showSmoke && !poolRig && !table;
     for (const [kind, g] of this.drinks) g.visible = drink === kind;
+    this.drinkWeight = ease(this.drinkWeight, drink ? 1 : 0, 9);
     this.poolCue.visible = !!poolRig || carryCue;
     this.poolAligned = false;
-    const h = this.scale / AVATAR_SCALE;
-    const ik = (hand: 0 | 1, target: T.Vector3, weight = 1) => {
-      const s = hand === 0 ? "r" : "l";
-      return boneIK(
-        this.bone(`upperarm_${s}`),
-        this.bone(`lowerarm_${s}`),
-        this.bone(`hand_${s}`),
-        target,
-        this.local(hand === 0 ? -0.55 : 0.55, 0.9 * h, -0.45),
-        weight,
-        this.handFrames[hand],
-      );
-    };
-    if (poolRig) {
-      this.cigarette.visible = false;
-      const gripHand = poolRig.stance.gripHand,
-        bridgeHand = (1 - gripHand) as 0 | 1;
-      if (this.poolGrip.parent !== this.handFrames[gripHand])
-        this.handFrames[gripHand].add(this.poolGrip);
-      const bridge = new T.Vector3(
-          poolRig.bridge.x,
-          poolRig.bridge.y,
-          poolRig.bridge.z,
-        ),
-        grip = new T.Vector3(poolRig.grip.x, poolRig.grip.y, poolRig.grip.z);
+    const grips = this.grips(emote, drink, poolRig, carryCue && !seated, table);
+    this.hands.forEach((rig, i) => rig.apply(grips[i], 1 - Math.exp(-dt * 14)));
+    this.rig.updateMatrixWorld(true);
+    let targets: [HandTarget, HandTarget] | undefined;
+    if (table) {
+      this.tableTorso(table);
+      targets = [
+        this.goalTarget(0, table.right),
+        this.goalTarget(1, table.left),
+      ];
+    } else if (poolRig) {
+      targets = this.cueTargets(poolRig);
+      const g = poolRig.stance.gripHand;
       this.reachFor([
-        [bridgeHand, bridge],
-        [gripHand as 0 | 1, grip],
+        [g, targets[g].at],
+        [(1 - g) as 0 | 1, targets[1 - g].at],
       ]);
-      this.handErrors[bridgeHand] = ik(bridgeHand, bridge);
-      this.handErrors[gripHand] = ik(gripHand as 0 | 1, grip);
-      this.poolAligned = this.handErrors.every((e) => e < 0.035);
-      this.placeCue(poolRig);
-    } else if (cards) {
-      this.cigarette.visible = false;
-      // Seated: lean the body slightly so both hands reach the table targets.
-      this.reachFor(
-        [
-          [0, new T.Vector3(cards.left.x, cards.left.y, cards.left.z)],
-          [1, new T.Vector3(cards.right.x, cards.right.y, cards.right.z)],
-        ],
-        { x: 0.15, zMin: -0.1, zMax: 0.25, yMin: -0.05, yMax: 0.12 },
-      );
-      [cards.left, cards.right].forEach((target, i) => {
-        this.handErrors[i] = ik(
-          i as 0 | 1,
-          new T.Vector3(target.x, target.y, target.z),
-        );
-      });
-    } else if (!moving || drink) {
-      this.emoteArms(emote, t, ik, drink, seated);
     }
-    if (carryCue && !poolRig) this.carryCue();
+    if (!poolRig && !table) this.poolShift.multiplyScalar(0.8);
+    this.legs(feet);
+    // ----- head
+    const sip = drink && emote === "drink" ? sipAmount(t) : 0;
+    this.look(
+      dt,
+      table
+        ? new T.Vector3(table.look.x, table.look.y, table.look.z)
+        : poolRig
+          ? new T.Vector3(
+              poolRig.origin.x + poolRig.d.x * 1.1,
+              poolRig.origin.y,
+              poolRig.origin.z + poolRig.d.z * 1.1,
+            )
+          : this.gazeTarget,
+      dancing ? 0 : moving ? 0.55 : 0.9,
+      sip * 0.24,
+      table ? table.active === undefined : false,
+    );
+    this.rig.updateMatrixWorld(true);
+    // ----- arms
+    if (targets) {
+      const placed = targets.map((target, i) =>
+        this.reach(i as 0 | 1, target, 1),
+      );
+      placed.forEach((p, i) => (this.handErrors[i] = p.error));
+      if (poolRig) {
+        this.poolAligned = this.handErrors.every((e) => e < 0.035);
+        this.placeCue(poolRig, placed[poolRig.stance.gripHand].frame);
+      }
+    } else {
+      this.handErrors.fill(0);
+      if (this.hang > 0.01) this.hangArms(style, wave);
+      if (!moving || drink || carryCue) this.emoteArms(emote, t, seated);
+      if (carryCue && !seated && !drink) this.carryCue(moving);
+      if (drink) this.holdDrink(drink, emote, t, seated, sip);
+    }
+    // ----- transition out of the previous activity
+    const pelvis = this.body.position;
+    if (this.blend < 1) {
+      this.blend = Math.min(1, this.blend + dt / this.blendTime);
+      const k = smooth(this.blend);
+      this.skeleton.bones.forEach((b, i) =>
+        b.quaternion.slerp(this.from[i], 1 - k),
+      );
+      pelvis.lerp(this.fromBody, 1 - k);
+    }
+    this.skeleton.bones.forEach((b, i) => this.posed[i].copy(b.quaternion));
+    this.posedBody.copy(pelvis);
     // ----- face
     this.updateFace(dt, emote, t);
     this.rig.updateMatrixWorld(true);
     this.updateSmoke(t);
+  }
+  // Bend at the hips and spread the rest along the spine (radians, forward).
+  private hinge(angle: number, deep = false) {
+    if (Math.abs(angle) < 0.002) return;
+    const right = this.dir(1, 0, 0),
+      share = deep ? [0.46, 0.22, 0.2, 0.12] : [0.4, 0.26, 0.22, 0.12];
+    ["pelvis", "spine_01", "spine_02", "spine_03"].forEach((name, i) =>
+      this.rotateWorld(this.bone(name), right, angle * share[i]),
+    );
+  }
+  private footTargets(
+    poolRig: ReturnType<typeof poolStroke> | undefined,
+    seatHeight: number,
+    h: number,
+  ) {
+    const ankle = this.p.rest.get("foot_l")!.y * this.scale,
+      style = this.appearance.idle;
+    return (["r", "l"] as const).map((s, i) => {
+      const foot = this.bone(`foot_${s}`),
+        sign = i === 0 ? -1 : 1,
+        at = this.group.worldToLocal(foot.getWorldPosition(new T.Vector3())),
+        rotation = foot.getWorldQuaternion(new T.Quaternion());
+      let weight = 0;
+      if (poolRig) {
+        const ahead = poolRig.stance.gripHand !== i;
+        at.set(sign * 0.17 * h, ankle, ahead ? 0.17 : -0.2);
+        weight = 1;
+      } else if (this.floor < 0.02) {
+        const width = style === "confident" ? 0.15 : 0.1;
+        at.x = T.MathUtils.lerp(at.x, sign * width * h, 0.85 * this.stand);
+        at.z = T.MathUtils.lerp(
+          at.z,
+          sign * (style === "confident" ? 0 : 0.035),
+          0.8 * this.stand,
+        );
+        // Seated: soles on the floor, or on the ring of a bar stool.
+        const stool = seatHeight > 0.7,
+          k = this.seated;
+        at.x = T.MathUtils.lerp(at.x, sign * (stool ? 0.09 : 0.13) * h, k);
+        at.y = T.MathUtils.lerp(at.y, ankle + (stool ? 0.27 : 0), k);
+        at.z = T.MathUtils.lerp(
+          at.z,
+          stool ? 0.24 : Math.min(at.z, 0.36 * h),
+          k,
+        );
+        weight = Math.max(this.stand, this.seated);
+        // Seated clips curl the toes: rest the whole sole instead.
+        if (k > 0.01) {
+          const flat = this.facing
+            .clone()
+            .multiply(
+              new T.Quaternion().setFromAxisAngle(
+                new T.Vector3(0, 1, 0),
+                sign * 0.12,
+              ),
+            )
+            .multiply(this.p.restQuat.get(`foot_${s}`)!);
+          rotation.slerp(flat, k);
+          const toes = this.bone(`ball_${s}`);
+          toes.quaternion.slerp(toes.userData.restQ as T.Quaternion, k);
+        }
+      }
+      return { at, rotation, weight };
+    });
+  }
+  private legs(
+    feet: { at: T.Vector3; rotation: T.Quaternion; weight: number }[],
+  ) {
+    const sides = ["r", "l"] as const;
+    if (this.stand > 0.01 && this.lean < 0.2) {
+      // The source idle crouches in a guard stance: straighten the legs.
+      let raise = Infinity;
+      sides.forEach((s, i) => {
+        const hip = this.bone(`thigh_${s}`).getWorldPosition(new T.Vector3()),
+          knee = this.bone(`calf_${s}`).getWorldPosition(new T.Vector3()),
+          foot = this.bone(`foot_${s}`).getWorldPosition(new T.Vector3()),
+          length = (hip.distanceTo(knee) + knee.distanceTo(foot)) * 0.988,
+          goal = this.group.localToWorld(feet[i].at.clone()),
+          flat = Math.hypot(hip.x - goal.x, hip.z - goal.z);
+        raise = Math.min(
+          raise,
+          goal.y + Math.sqrt(Math.max(0, length ** 2 - flat ** 2)) - hip.y,
+        );
+      });
+      this.body.position.y +=
+        T.MathUtils.clamp(raise, -0.12, 0.14) * this.stand;
+      this.rig.updateMatrixWorld(true);
+    }
+    sides.forEach((s, i) => {
+      const { at, rotation, weight } = feet[i];
+      if (weight < 0.01) return;
+      const thigh = this.bone(`thigh_${s}`),
+        foot = this.bone(`foot_${s}`),
+        hip = thigh.getWorldPosition(new T.Vector3()),
+        sign = i === 0 ? -1 : 1;
+      boneIK(
+        thigh,
+        this.bone(`calf_${s}`),
+        foot,
+        this.group.localToWorld(at.clone()),
+        hip.add(this.dir(sign * 0.12, 0.1, 1.2)),
+        weight,
+      );
+      this.setWorld(foot, rotation, weight);
+    });
+  }
+  private setWorld(bone: T.Object3D, rotation: T.Quaternion, weight = 1) {
+    const parent = bone.parent!.getWorldQuaternion(new T.Quaternion()).invert();
+    bone.quaternion.slerp(parent.multiply(rotation), weight);
+    bone.updateMatrixWorld(true);
+  }
+  // Head and neck follow the point of interest inside anatomical limits; the
+  // torso never bends to look at something.
+  private headRest?: T.Quaternion;
+  private look(
+    dt: number,
+    target: T.Vector3 | undefined,
+    weight: number,
+    tilt: number,
+    social: boolean,
+  ) {
+    const head = this.bone("Head"),
+      inverse = this.facing.clone().invert();
+    if (this.time > this.glanceAt) {
+      const lively = this.appearance.idle === "lively";
+      this.glanceAt = this.time + (lively ? 1.2 : 2.2) + Math.random() * 4;
+      const away = Math.random() < (target ? 0.3 : 0.6);
+      this.glance.set(
+        away ? (Math.random() - 0.5) * (target ? 0.5 : 0.9) : 0,
+        away ? (Math.random() - 0.4) * 0.16 : 0,
+      );
+    }
+    const wanted = this.glance.clone();
+    if (target) {
+      const d = target
+        .clone()
+        .sub(head.getWorldPosition(new T.Vector3()))
+        .applyQuaternion(inverse)
+        .normalize();
+      const yaw = Math.atan2(d.x, d.z);
+      // Something behind the person never twists the neck around.
+      if (Math.abs(yaw) < 1.9) {
+        // Now and then look up from the table at the other players.
+        const up = social && Math.abs(this.glance.x) > 0.12;
+        wanted.set(
+          yaw + this.glance.x * (up ? 0.6 : 0.12),
+          up ? -0.08 : Math.asin(d.y),
+        );
+      }
+    }
+    wanted.set(
+      T.MathUtils.clamp(wanted.x, -SEATED_NECK.side, SEATED_NECK.side),
+      T.MathUtils.clamp(wanted.y + tilt, -SEATED_NECK.down, SEATED_NECK.up),
+    );
+    this.gaze.lerp(wanted, 1 - Math.exp(-dt * 5.5));
+    this.headRest ??= this.p.restQuat.get("Head")!.clone().invert();
+    const forward = new T.Vector3(0, 0, 1)
+      .applyQuaternion(
+        head.getWorldQuaternion(new T.Quaternion()).multiply(this.headRest),
+      )
+      .applyQuaternion(inverse);
+    const turn = (this.gaze.x - Math.atan2(forward.x, forward.z)) * weight,
+      nod =
+        (this.gaze.y - Math.asin(T.MathUtils.clamp(forward.y, -1, 1))) * weight,
+      up = new T.Vector3(0, 1, 0),
+      side = this.dir(Math.cos(this.gaze.x), 0, -Math.sin(this.gaze.x));
+    for (const [name, share] of [
+      ["neck_01", 0.42],
+      ["Head", 0.58],
+    ] as const) {
+      this.rotateWorld(this.bone(name), up, turn * share);
+      this.rotateWorld(this.bone(name), side, -nod * share);
+    }
+  }
+  private grips(
+    emote: string | undefined,
+    drink: HeldDrink | null,
+    poolRig: ReturnType<typeof poolStroke> | undefined,
+    carrying: boolean,
+    table?: TableMotion,
+  ): [Grip, Grip] {
+    if (table) {
+      const of = (goal: HandGoal): Grip =>
+        goal.grip === "fan" || goal.grip === "fist"
+          ? goal.grip
+          : goal.grip === "pinch" && goal.reach > 0.3
+            ? "pinch"
+            : "flat";
+      return [of(table.right), of(table.left)];
+    }
+    if (poolRig)
+      return poolRig.stance.gripHand === 0
+        ? ["cue", "bridge"]
+        : ["bridge", "cue"];
+    const rest: Grip = this.seated > 0.5 ? "flat" : "relaxed";
+    const pose: Record<string, [Grip, Grip]> = {
+      wave: ["open", rest],
+      greet: ["open", rest],
+      clap: ["flat", "flat"],
+      surprise: ["open", "open"],
+      point: [rest, "point"],
+      celebrate: ["fist", "fist"],
+      pose: ["point", "relaxed"],
+      smoke: ["cigarette", rest],
+    };
+    const result = (pose[emote ?? ""] ?? [rest, rest]).slice() as [Grip, Grip];
+    if (carrying) result[0] = "cue";
+    if (drink) result[1] = drink === "mug" ? "cue" : "wrap";
+    return result;
+  }
+  // Table goals carry a contact point; palms and fingers are oriented here.
+  private goalTarget(hand: 0 | 1, goal: HandGoal): HandTarget {
+    const inward = hand === 0 ? 1 : -1,
+      at = new T.Vector3(goal.x, goal.y, goal.z),
+      pole = this.local(inward * -0.8, 0.62, -0.2);
+    if (goal.grip === "fan")
+      return {
+        at,
+        finger: this.dir(inward * 0.8, 0.55, 0.233),
+        palm: this.dir(0, 0.39, -0.92),
+        pole,
+      };
+    if (goal.grip === "fist") {
+      const k = T.MathUtils.clamp((goal.y - 0.9) / 0.25, 0, 1);
+      return {
+        at,
+        finger: this.dir(0, k, 1 - k * 0.7),
+        palm: this.dir(inward, 0, 0.1),
+        pole,
+      };
+    }
+    const shoulder = this.bone(`upperarm_${hand ? "l" : "r"}`).getWorldPosition(
+        new T.Vector3(),
+      ),
+      out = at.clone().sub(shoulder).setY(0).normalize(),
+      k = goal.reach;
+    return {
+      at,
+      finger: this.dir(inward * 0.38, -0.04, 0.92).lerp(
+        out.clone().multiplyScalar(0.55).setY(-0.83),
+        k,
+      ),
+      palm: new T.Vector3(0, -1, 0).lerp(
+        out.clone().multiplyScalar(-0.83).setY(-0.55),
+        k,
+      ),
+      pinch: k,
+      pole,
+    };
+  }
+  // Only the working arm moves the torso, and only as far as it must: lean
+  // from the hips until the piece is within arm's reach, up to a sane limit.
+  private tableTorso(table: TableMotion) {
+    if (table.active === undefined) return;
+    const hand = table.active,
+      goal = hand ? table.left : table.right;
+    const twist = (hand === 0 ? 1 : -1) * 0.26 * goal.reach,
+      up = new T.Vector3(0, 1, 0);
+    this.rotateWorld(this.bone("spine_02"), up, twist * 0.5);
+    this.rotateWorld(this.bone("spine_03"), up, twist * 0.5);
+    const s = hand ? "l" : "r";
+    let total = 0;
+    for (let i = 0; i < 4; i++) {
+      this.rig.updateMatrixWorld(true);
+      const target = this.goalTarget(hand, goal),
+        { wrist } = this.contact(hand, target),
+        shoulder = this.bone(`upperarm_${s}`).getWorldPosition(new T.Vector3()),
+        elbow = this.bone(`lowerarm_${s}`).getWorldPosition(new T.Vector3()),
+        joint = this.bone(`hand_${s}`).getWorldPosition(new T.Vector3()),
+        length = (shoulder.distanceTo(elbow) + elbow.distanceTo(joint)) * 0.975,
+        missing = wrist.distanceTo(shoulder) - length;
+      if (missing <= 0.001 || total >= 0.8) break;
+      const lever = Math.max(
+          0.25,
+          shoulder.y - this.bone("pelvis").getWorldPosition(new T.Vector3()).y,
+        ),
+        step = Math.min(0.8 - total, (missing / lever) * 1.15);
+      this.hinge(step);
+      total += step;
+    }
+  }
+  private contact(
+    hand: 0 | 1,
+    target: HandTarget,
+    rotation = this.hands[hand].orientation(target.finger, target.palm),
+  ) {
+    const rig = this.hands[hand],
+      bone = this.bone(`hand_${rig.side}`),
+      size = bone.getWorldScale(new T.Vector3()).x;
+    const local = rig.centre.clone();
+    if (target.pinch) local.lerp(rig.pinchPoint(), target.pinch);
+    local.multiplyScalar(size);
+    if (target.offset)
+      local.add(rig.offset(...target.offset).multiplyScalar(this.scale));
+    return {
+      rotation,
+      wrist: target.at.clone().sub(local.applyQuaternion(rotation)),
+      size,
+    };
+  }
+  // Two-bone IK to the wrist plus an explicit palm orientation. The forearm
+  // takes part of the roll and the wrist never bends past its limit.
+  private reach(hand: 0 | 1, target: HandTarget, weight: number) {
+    const rig = this.hands[hand],
+      s = rig.side,
+      upper = this.bone(`upperarm_${s}`),
+      lower = this.bone(`lowerarm_${s}`),
+      bone = this.bone(`hand_${s}`),
+      side = hand === 0 ? -1 : 1,
+      pole =
+        target.pole ??
+        this.local(side * 0.6, 0.85 * (this.scale / AVATAR_SCALE), -0.4);
+    let placed = this.contact(hand, target);
+    const finger = target.finger.clone().normalize();
+    const before = weight < 1 ? bone.getWorldQuaternion(new T.Quaternion()) : 0;
+    for (let pass = 0; pass < 2; pass++) {
+      boneIK(upper, lower, bone, placed.wrist, pole, weight);
+      const forearm = bone
+          .getWorldPosition(new T.Vector3())
+          .sub(lower.getWorldPosition(new T.Vector3()))
+          .normalize(),
+        bend = forearm.angleTo(finger);
+      if (pass || bend < 1.2) break;
+      const correction = new T.Quaternion().setFromAxisAngle(
+        finger.clone().cross(forearm).normalize(),
+        bend - 1.2,
+      );
+      finger.applyQuaternion(correction);
+      placed = this.contact(hand, target, correction.multiply(placed.rotation));
+    }
+    const rotation = placed.rotation.clone();
+    if (before) rotation.slerp(before, 1 - weight);
+    this.setWorld(bone, rotation);
+    // Swing/twist split around the forearm.
+    const rest = bone.userData.restQ as T.Quaternion,
+      delta = bone.quaternion.clone().multiply(rest.clone().invert()),
+      axis = bone.position.clone().normalize(),
+      along = delta.x * axis.x + delta.y * axis.y + delta.z * axis.z;
+    let roll = 2 * Math.atan2(along, delta.w);
+    roll = Math.atan2(Math.sin(roll), Math.cos(roll));
+    lower.quaternion.multiply(
+      new T.Quaternion().setFromAxisAngle(axis, roll * 0.5),
+    );
+    lower.updateMatrixWorld(true);
+    this.setWorld(bone, rotation);
+    return {
+      error: bone.getWorldPosition(new T.Vector3()).distanceTo(placed.wrist),
+      // Ideal world matrix of the palm frame, used to attach held props.
+      frame: new T.Matrix4()
+        .compose(
+          placed.wrist,
+          placed.rotation,
+          new T.Vector3().setScalar(placed.size),
+        )
+        .multiply(this.frameMatrix(hand)),
+    };
+  }
+  private frameMatrix(hand: 0 | 1) {
+    const frame = this.handFrames[hand];
+    frame.updateMatrix();
+    return frame.matrix;
+  }
+  private hangArms(style: string, wave: number) {
+    for (const hand of [0, 1] as const) {
+      const s = hand ? "l" : "r",
+        side = hand ? 1 : -1,
+        shoulder = this.bone(`upperarm_${s}`).getWorldPosition(new T.Vector3()),
+        elbow = this.bone(`lowerarm_${s}`).getWorldPosition(new T.Vector3()),
+        wrist = this.bone(`hand_${s}`).getWorldPosition(new T.Vector3()),
+        length = shoulder.distanceTo(elbow) + elbow.distanceTo(wrist),
+        out = style === "confident" ? 0.13 : 0.075,
+        swing = Math.sin(wave * 0.9 + hand * 1.7) * 0.012;
+      this.reach(
+        hand,
+        {
+          at: shoulder.add(
+            this.dir(
+              side * out,
+              -(length * 0.965 + 0.06 * this.scale),
+              0.05 + swing,
+            ),
+          ),
+          finger: this.dir(-side * 0.08, -1, 0.14),
+          palm: this.dir(-side * 0.92, 0, -0.38),
+        },
+        this.hang,
+      );
+    }
   }
   // Shift/lower the body so both hands can reach their targets (the stance
   // solver was tuned for different proportions). Smoothed for stability.
@@ -713,13 +1180,9 @@ export class SocialAvatar {
             new T.Vector3(),
           ),
           elbow = this.bone("lowerarm_" + s).getWorldPosition(new T.Vector3()),
-          wristBone = this.bone("hand_" + s).getWorldPosition(new T.Vector3()),
-          palm = this.handFrames[hand].getWorldPosition(new T.Vector3());
+          wristBone = this.bone("hand_" + s).getWorldPosition(new T.Vector3());
         const reach =
-          (shoulder.distanceTo(elbow) +
-            elbow.distanceTo(wristBone) +
-            wristBone.distanceTo(palm)) *
-          0.92;
+          (shoulder.distanceTo(elbow) + elbow.distanceTo(wristBone)) * 0.94;
         const to = target.clone().sub(shoulder),
           d = to.length();
         if (d > reach)
@@ -727,8 +1190,7 @@ export class SocialAvatar {
       }
       if (delta.lengthSq() < 1e-8) break;
       // world delta → avatar-local delta (group has no scale)
-      const inv = this.group.getWorldQuaternion(new T.Quaternion()).invert();
-      const local = delta.applyQuaternion(inv);
+      const local = delta.applyQuaternion(this.facing.clone().invert());
       wanted.add(local);
       this.body.position.add(local);
     }
@@ -740,154 +1202,292 @@ export class SocialAvatar {
     this.body.position.copy(start).add(this.poolShift);
     this.rig.updateMatrixWorld(true);
   }
-  private emoteArms(
-    emote: string | undefined,
-    t: number,
-    ik: (hand: 0 | 1, target: T.Vector3, weight?: number) => number,
-    drink: HeldDrink | null,
-    seated: boolean,
-  ) {
-    const h = this.scale / AVATAR_SCALE;
-    const shoulder = 1.6 * h,
-      mouthY = (this.p.mouth.y + 0.02) * this.scale,
-      mouthZ = this.p.mouth.z * this.scale + (seated ? 0.06 : 0);
-    const offsetY = this.body.position.y;
-    const L = (x: number, y: number, z: number) =>
-      this.local(x, y + offsetY, z);
-    const right = new T.Vector3(1, 0, 0).applyQuaternion(
-      this.group.getWorldQuaternion(new T.Quaternion()),
-    );
+  private cueTargets(
+    rig: ReturnType<typeof poolStroke>,
+  ): [HandTarget, HandTarget] {
+    const hand = rig.stance.gripHand,
+      d = new T.Vector3(rig.d.x, 0, rig.d.z),
+      grip = new T.Vector3(rig.grip.x, rig.grip.y, rig.grip.z),
+      bridge = new T.Vector3(rig.bridge.x, rig.bridge.y, rig.bridge.z);
+    const from = this.bone(`upperarm_${hand ? "r" : "l"}`).getWorldPosition(
+        new T.Vector3(),
+      ),
+      line = bridge.clone().sub(from).setY(0).normalize();
+    // Forearm hangs over the cue and the thumb points to the tip.
+    const down = new T.Vector3(0, -1, 0).addScaledVector(d, 0.05).normalize(),
+      palm = new T.Vector3()
+        .crossVectors(down, d)
+        .multiplyScalar(this.hands[hand].chirality);
+    const gripTarget: HandTarget = {
+        at: grip,
+        finger: down,
+        palm,
+        offset: [0.03, 0.022, 0],
+        pole: grip
+          .clone()
+          .addScaledVector(d, -0.35)
+          .add(new T.Vector3(0, 0.6, 0)),
+      },
+      bridgeTarget: HandTarget = {
+        // The cue slides over the web between thumb and index finger.
+        at: bridge.clone().add(new T.Vector3(0, -0.024, 0)),
+        finger: d
+          .clone()
+          .multiplyScalar(0.7)
+          .addScaledVector(line, 0.4)
+          .setY(-0.08),
+        palm: new T.Vector3(0, -1, 0),
+        pole: from
+          .clone()
+          .add(this.dir(0, -0.15, 0))
+          .addScaledVector(line, 0.1)
+          .add(new T.Vector3(0, -0.4, 0)),
+      };
+    return hand === 0 ? [gripTarget, bridgeTarget] : [bridgeTarget, gripTarget];
+  }
+  private emoteArms(emote: string | undefined, t: number, seated: boolean) {
+    const shoulder = this.group.worldToLocal(
+        this.bone("upperarm_r").getWorldPosition(new T.Vector3()),
+      ).y,
+      // Raise and lower the arms instead of popping in and out of the gesture.
+      k = this.gestureWeight(emote, t),
+      zero = this.body.position.z;
+    if (k <= 0) return;
+    const at = (x: number, y: number, z: number) =>
+      this.local(x, shoulder + y, z + zero);
     switch (emote) {
       case "wave":
       case "greet": {
-        const swing = Math.sin(t * 7) * 0.08;
-        this.openHand("r");
-        ik(0, L(-0.4 + swing, shoulder + 0.16, 0.16));
-        this.rotateWorld(
-          this.bone("hand_r"),
-          new T.Vector3(0, 0, 1),
-          swing * 2,
+        const swing = Math.sin(t * 7.5);
+        this.reach(
+          0,
+          {
+            at: at(-0.4 + swing * 0.035, 0.24, 0.2),
+            finger: this.dir(swing * 0.42 - 0.08, 1, 0),
+            palm: this.dir(0, 0, 1),
+            pole: this.local(-0.75, shoulder - 0.55, 0.05),
+          },
+          k,
         );
         break;
       }
-      case "celebrate":
-        ik(0, L(-0.28, shoulder + 0.5, 0.05));
-        ik(1, L(0.28, shoulder + 0.5, 0.05));
+      case "celebrate": {
+        const pump = Math.sin(t * 8) * 0.04;
+        for (const hand of [0, 1] as const) {
+          const side = hand ? 1 : -1;
+          this.reach(
+            hand,
+            {
+              at: at(side * 0.33, 0.42 + pump * side, 0.08),
+              finger: this.dir(-side * 0.1, 1, 0.1),
+              palm: this.dir(-side * 0.5, 0, 0.9),
+              pole: this.local(side * 0.9, shoulder, 0),
+            },
+            k,
+          );
+        }
         break;
+      }
       case "clap": {
-        const k = Math.abs(Math.sin(t * 7)) * 0.11;
-        ik(0, L(-(0.03 + k), shoulder - 0.32, 0.36));
-        ik(1, L(0.03 + k, shoulder - 0.32, 0.36));
+        const gap = 0.018 + Math.abs(Math.sin(t * 6.5)) * 0.1;
+        for (const hand of [0, 1] as const) {
+          const side = hand ? 1 : -1;
+          this.reach(
+            hand,
+            {
+              at: at(side * gap, -0.24, 0.34),
+              finger: this.dir(-side * 0.12, 0.72, 0.68),
+              palm: this.dir(-side, 0, 0),
+            },
+            k,
+          );
+        }
         break;
       }
       case "surprise":
-        ik(0, L(-0.2, shoulder + 0.12, 0.26));
-        ik(1, L(0.2, shoulder + 0.12, 0.26));
+        for (const hand of [0, 1] as const) {
+          const side = hand ? 1 : -1;
+          this.reach(
+            hand,
+            {
+              at: at(side * 0.17, 0.08, 0.21),
+              finger: this.dir(-side * 0.25, 1, 0),
+              palm: this.dir(-side * 0.75, 0, -0.5),
+            },
+            k,
+          );
+        }
         break;
       case "point":
-        this.openHand("l");
-        ik(1, L(0.12, shoulder - 0.05, 0.62));
+        this.reach(
+          1,
+          {
+            at: at(0.14, -0.03, 0.56),
+            finger: this.dir(-0.06, 0.02, 1),
+            palm: this.dir(-0.5, -0.86, 0),
+          },
+          k,
+        );
         break;
-      case "pose":
-        ik(0, L(-0.24, shoulder + 0.3, 0.16));
-        ik(1, L(0.3, shoulder - 0.62, 0.08));
-        break;
-      case "smoke": {
-        const cycle = (t % 7) / 7;
-        const lift = cycle < 0.25 ? Math.sin((cycle / 0.25) * Math.PI) : 0;
-        const rest = L(-0.2, shoulder - 0.48, 0.22);
-        const lips = L(-0.03, mouthY, mouthZ + 0.08);
-        ik(0, rest.lerp(lips, lift));
+      case "pose": {
+        // One hand on the hip, the other in a relaxed salute.
+        const hip = this.group.worldToLocal(
+          this.bone("pelvis").getWorldPosition(new T.Vector3()),
+        );
+        this.reach(
+          0,
+          {
+            at: at(-0.25, 0.27, 0.16),
+            finger: this.dir(0.75, 0.62, 0),
+            palm: this.dir(0.3, -0.35, -0.85),
+            pole: this.local(-0.9, shoulder + 0.05, 0.1),
+          },
+          k,
+        );
+        this.reach(
+          1,
+          {
+            at: this.local(hip.x + 0.2, hip.y + 0.07, hip.z + 0.03),
+            finger: this.dir(-0.45, -0.6, 0.66),
+            palm: this.dir(-0.9, 0.1, -0.5),
+            pole: this.local(0.95, hip.y + 0.15, -0.35),
+          },
+          k,
+        );
         break;
       }
-      default:
+      case "smoke": {
+        const cycle = (t % 7) / 7,
+          lift =
+            cycle < 0.34
+              ? smooth(Math.min(1, cycle / 0.1)) *
+                (1 - smooth(Math.max(0, (cycle - 0.22) / 0.12)))
+              : 0,
+          lips = this.mouthMarker.getWorldPosition(new T.Vector3());
+        const rest = at(-0.22, -0.3, 0.27),
+          near = lips.add(this.dir(-0.055, -0.03, 0.05));
+        this.reach(
+          0,
+          {
+            at: rest.lerp(near, lift),
+            finger: this.dir(0.45 + lift * 0.3, 0.55, 0.6 - lift * 0.55),
+            palm: this.dir(0.75 - lift * 0.55, -0.1, -0.45 - lift * 0.5),
+          },
+          k,
+        );
         break;
+      }
     }
-    if (drink) this.holdDrink(drink, emote, t, ik, seated, shoulder);
-    else for (const g of this.drinks.values()) g.visible = false;
+    void seated;
   }
-  // Containers are placed in avatar space (upright while held, rim on the lips
-  // while drinking) and the hand follows through IK, so the prop never floats
-  // away from the palm nor crosses the face.
+  private gestureWeight(emote: string | undefined, t: number) {
+    if (!emote) return 0;
+    const lasts = emote === "smoke" ? 119 : 5.6;
+    // Preview gestures (creator) loop on their own clock.
+    if (this.animation === emote) return smooth(Math.min(1, t / 0.35));
+    return smooth(t / 0.35) * (1 - smooth((t - lasts) / 0.4));
+  }
+  // The container is placed first (upright while held, rim on the lips while
+  // sipping); the hand wraps around it and carries it as a child.
   private holdDrink(
     kind: HeldDrink,
     emote: string | undefined,
     t: number,
-    ik: (hand: 0 | 1, target: T.Vector3, weight?: number) => number,
     seated: boolean,
-    shoulder: number,
+    sip: number,
   ) {
-    const g = this.drinks.get(kind)!;
-    const height = kind === "bottle" ? 0.222 : kind === "mug" ? 0.13 : 0.11;
-    const lift = this.body.position.y;
-    const hold = new T.Vector3(
-      0.17,
-      shoulder - 0.43 + lift + (seated ? 0.02 : 0),
-      0.3,
+    const g = this.drinks.get(kind)!,
+      top = kind === "bottle" ? 0.132 : kind === "mug" ? 0.065 : 0.062,
+      shoulder = this.group.worldToLocal(
+        this.bone("upperarm_l").getWorldPosition(new T.Vector3()),
+      ),
+      base = this.body.position.z;
+    const centre = new T.Vector3(
+      shoulder.x + 0.015,
+      shoulder.y - (seated ? 0.27 : 0.33) + Math.sin(this.time * 1.3) * 0.003,
+      base + (seated ? 0.33 : 0.3),
     );
-    let center = hold.clone(),
-      tilt = 0;
-    const axis = new T.Vector3(0, 1, 0);
+    let tilt = 0,
+      turn = 0.45;
     if (emote === "toast") {
-      const k =
-        Math.min(1, t / 0.6) * (t < 3.6 ? 1 : Math.max(0, 1 - (t - 3.6) / 0.6));
-      center.lerp(new T.Vector3(0.12, shoulder + 0.08 + lift, 0.52), k);
-      tilt = -0.25 * k;
-    } else if (emote === "drink") {
-      // Raise (0-0.9s), sip (0.9-2.6s), lower (2.6-3.5s).
-      const k =
-        t < 0.9
-          ? smooth(t / 0.9)
-          : t < 2.6
-            ? 1
-            : t < 3.5
-              ? 1 - smooth((t - 2.6) / 0.9)
-              : 0;
-      tilt =
-        k * (kind === "bottle" ? 1.15 : 1.0) +
-        (t > 0.9 && t < 2.6 ? Math.sin((t - 0.9) * 2.4) * 0.1 : 0) * k;
-      if (k > 0.01) {
-        this.rotateWorld(
-          this.bone("Head"),
-          new T.Vector3(1, 0, 0).applyQuaternion(
-            this.group.getWorldQuaternion(new T.Quaternion()),
-          ),
-          -0.2 * k,
-        );
-        this.rig.updateMatrixWorld(true);
-      }
+      const k = smooth(t / 0.55) * (1 - smooth((t - 1.9) / 0.7)),
+        bump = Math.exp(-(((t - 0.75) / 0.12) ** 2)) * 0.045;
+      centre.lerp(new T.Vector3(0.07, shoulder.y + 0.05, base + 0.5 + bump), k);
+      tilt = -0.16 * k;
+    } else if (sip > 0) {
+      const swallow = Math.sin((t - 0.9) * 5) * 0.05;
+      tilt = sip * ((kind === "bottle" ? 1.72 : 1.32) + swallow);
+      turn = 0.45 + sip * 0.35;
       const lips = this.group.worldToLocal(
         this.mouthMarker.getWorldPosition(new T.Vector3()),
       );
-      // Top of the container tilts towards the face; rim rests on the lips.
-      const tipped = new T.Vector3(0, Math.cos(tilt), -Math.sin(tilt));
-      const rim = lips.clone().add(new T.Vector3(0, -0.006, 0.012));
-      const sip = rim.addScaledVector(
-        tipped,
-        -height * (kind === "bottle" ? 0.62 : 0.5),
-      );
-      center.lerp(sip, k);
+      const up = new T.Vector3(0, Math.cos(tilt), -Math.sin(tilt)),
+        out = new T.Vector3(0, -Math.sin(tilt), -Math.cos(tilt));
+      // The near edge of the rim rests on the lower lip.
+      const edge = kind === "bottle" ? 0.008 : kind === "mug" ? 0.038 : 0.024;
+      const rim = lips
+        .clone()
+        .add(new T.Vector3(0, -0.006, 0.008))
+        .addScaledVector(up, -top)
+        .addScaledVector(out, -edge);
+      // Travel in an arc in front of the chest, not through it.
+      const path = centre.clone().lerp(rim, sip);
+      path.z += Math.sin(sip * Math.PI) * 0.05;
+      centre.copy(path);
     }
-    axis.set(0, Math.cos(tilt), -Math.sin(tilt));
-    // Grip on the outer side of the container (left hand at +X).
-    const radius = kind === "mug" ? 0.042 : 0.031;
-    const gripLocal = center
-      .clone()
-      .add(new T.Vector3(radius + 0.012, -0.004, -0.006));
-    ik(1, this.group.localToWorld(gripLocal.clone()));
-    g.visible = true;
-    if (g.parent !== this.group) this.group.add(g);
-    g.position.copy(center);
-    g.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), axis);
+    const up = new T.Vector3(0, Math.cos(tilt), -Math.sin(tilt)),
+      ahead = new T.Vector3(0, Math.sin(tilt), Math.cos(tilt)),
+      inward = new T.Vector3(-1, 0, 0),
+      finger = ahead
+        .clone()
+        .multiplyScalar(Math.cos(turn))
+        .addScaledVector(inward, Math.sin(turn)),
+      palm = inward
+        .clone()
+        .multiplyScalar(Math.cos(turn))
+        .addScaledVector(ahead, -Math.sin(turn));
+    const gap = (kind === "mug" ? 0.082 : 0.031) + 0.021;
+    const at = this.group.localToWorld(
+      centre
+        .clone()
+        .addScaledVector(palm, -gap)
+        .addScaledVector(finger, kind === "mug" ? -0.03 : -0.018)
+        .addScaledVector(up, kind === "bottle" ? -0.035 : 0),
+    );
+    const placed = this.reach(
+      1,
+      {
+        at,
+        finger: finger.applyQuaternion(this.facing),
+        palm: palm.clone().applyQuaternion(this.facing),
+        pole: this.local(
+          0.62 + sip * 0.2,
+          shoulder.y - 0.6 + sip * 0.12,
+          base - 0.25 + sip * 0.35,
+        ),
+      },
+      smooth(this.drinkWeight),
+    );
+    // Handles and labels keep facing the palm.
+    const outward = palm.multiplyScalar(-1),
+      world = new T.Matrix4()
+        .makeBasis(outward, up, new T.Vector3().crossVectors(outward, up))
+        .setPosition(centre)
+        .premultiply(this.group.matrixWorld);
+    this.attach(g, 1, placed.frame, world);
   }
-  private openHand(side: "l" | "r") {
-    for (const [name, bone] of this.bones)
-      if (
-        /^(index|middle|ring|pinky|thumb)_0[1-3]_/.test(name) &&
-        name.endsWith(`_${side}`)
-      )
-        bone.quaternion.copy(bone.userData.restQ as T.Quaternion);
-    this.bone(`hand_${side}`).updateMatrixWorld(true);
+  // Parent a prop to a palm keeping the relation of the solved grip, so it
+  // stays in the hand through every transition.
+  private attach(
+    prop: T.Object3D,
+    hand: 0 | 1,
+    frame: T.Matrix4,
+    world: T.Matrix4,
+  ) {
+    if (prop.parent !== this.handFrames[hand]) this.handFrames[hand].add(prop);
+    prop.matrixAutoUpdate = false;
+    prop.matrix.copy(frame).invert().multiply(world);
+    prop.matrixWorldNeedsUpdate = true;
   }
   private updateFace(dt: number, emote: string | undefined, t: number) {
     const a = this.appearance;
@@ -932,52 +1532,60 @@ export class SocialAvatar {
       b.scale.set(rest.x, rest.y * (1 - 0.88 * Math.max(0, closing)), rest.x);
     }
   }
-  private placeCue(poolRig: ReturnType<typeof poolStroke>) {
-    this.group.updateWorldMatrix(true, true);
-    this.poolGrip.updateWorldMatrix(true, false);
-    const held = this.poolGrip.getWorldPosition(new T.Vector3());
+  private placeCue(poolRig: ReturnType<typeof poolStroke>, frame: T.Matrix4) {
+    const grip = new T.Vector3(poolRig.grip.x, poolRig.grip.y, poolRig.grip.z);
     const rotation = new T.Quaternion().setFromUnitVectors(
       new T.Vector3(0, 0, 1),
       new T.Vector3(poolRig.tip.x, poolRig.tip.y, poolRig.tip.z)
-        .sub(held)
+        .sub(grip)
         .normalize(),
     );
-    const origin = held
-      .clone()
-      .add(
-        new T.Vector3(0, 0, poolRig.stance.gripDistance - 0.8).applyQuaternion(
-          rotation,
-        ),
-      );
-    this.poolCue.matrixAutoUpdate = false;
-    this.poolCue.matrix.copy(
-      this.poolGrip.matrixWorld
-        .clone()
-        .invert()
-        .multiply(
-          new T.Matrix4().compose(origin, rotation, new T.Vector3(1, 1, 1)),
-        ),
+    grip.add(
+      new T.Vector3(0, 0, poolRig.stance.gripDistance - 0.8).applyQuaternion(
+        rotation,
+      ),
+    );
+    this.attach(
+      this.poolCue,
+      poolRig.stance.gripHand,
+      frame,
+      new T.Matrix4().compose(grip, rotation, new T.Vector3(1, 1, 1)),
     );
   }
-  private carryCue() {
-    this.poolGrip.updateWorldMatrix(true, false);
-    this.poolCue.matrixAutoUpdate = false;
-    this.poolCue.matrix.copy(
-      this.poolGrip.matrixWorld
-        .clone()
-        .invert()
-        .multiply(
-          new T.Matrix4().compose(
-            this.poolGrip
-              .getWorldPosition(new T.Vector3())
-              .add(new T.Vector3(0, 0.62, 0)),
-            new T.Quaternion().setFromUnitVectors(
-              new T.Vector3(0, 0, 1),
-              new T.Vector3(0, 1, 0),
-            ),
-            new T.Vector3(1, 1, 1),
-          ),
-        ),
+  // Waiting for the turn: the cue stands on the floor beside the player.
+  private carryCue(moving: boolean) {
+    const base = this.body.position.z,
+      butt = moving ? 0.14 : 0.01,
+      at = new T.Vector3(
+        -0.36,
+        1.12 * (this.scale / AVATAR_SCALE),
+        base + 0.24,
+      );
+    const lean = new T.Vector3(0.03, 1, moving ? 0.1 : -0.02).normalize();
+    const placed = this.reach(
+      0,
+      {
+        at: this.local(at.x, at.y, at.z),
+        finger: this.dir(0.35, 0, 0.94),
+        palm: this.dir(0.94, 0, -0.35),
+        offset: [0.03, 0.022, 0],
+      },
+      1,
+    );
+    const rotation = new T.Quaternion().setFromUnitVectors(
+      new T.Vector3(0, 0, 1),
+      lean.clone().applyQuaternion(this.facing),
+    );
+    // Slide the cue through the hand so the butt meets the floor.
+    const origin = this.local(at.x, at.y, at.z).addScaledVector(
+      lean.applyQuaternion(this.facing),
+      0.65 + butt - at.y,
+    );
+    this.attach(
+      this.poolCue,
+      0,
+      placed.frame,
+      new T.Matrix4().compose(origin, rotation, new T.Vector3(1, 1, 1)),
     );
   }
   private updateSmoke(t: number) {
@@ -1009,6 +1617,10 @@ export class SocialAvatar {
   }
 }
 
+// Raise (0-0.9 s), sip (0.9-2.6 s), lower (2.6-3.5 s).
+function sipAmount(t: number) {
+  return smooth(t / 0.9) * (1 - smooth((t - 2.6) / 0.9));
+}
 function smooth(x: number) {
   const t = T.MathUtils.clamp(x, 0, 1);
   return t * t * (3 - 2 * t);

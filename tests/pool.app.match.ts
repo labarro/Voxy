@@ -277,15 +277,24 @@ async function main() {
         {},
         { timeout: 30000 },
       );
-      const result = await p.evaluate(() => (window as any).pool as PoolState);
-      await pages[1 - index].waitForFunction(
-        (rev) => (window as any).pool?.revision === rev,
-        result.revision,
-      );
-      assert.deepEqual(
-        await pages[1 - index].evaluate(() => (window as any).pool),
-        result,
-      );
+      // The live aim keeps streaming without a new revision, so sample both
+      // clients together until they converge; the whole state must be equal.
+      const sample = () =>
+        Promise.all(
+          [p, pages[1 - index]].map((page) =>
+            page.evaluate(() => (window as any).pool as PoolState),
+          ),
+        );
+      let [result, other] = await sample();
+      for (
+        let tries = 0;
+        tries < 40 && JSON.stringify(result) !== JSON.stringify(other);
+        tries++
+      ) {
+        await p.waitForTimeout(100);
+        [result, other] = await sample();
+      }
+      assert.deepEqual(other, result);
       shots.push({ input, result });
       console.log("Shot", n + 1, result.phase, result.scores);
     }

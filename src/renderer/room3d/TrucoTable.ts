@@ -2,7 +2,8 @@ import * as T from "three";
 import { GAME_TABLES, tableSeat } from "../../shared/gameTables";
 import { type TrucoView, manilha } from "../../shared/truco";
 import { Resources } from "./resources";
-import { CardDeck } from "./CardDeck";
+import { CARD_SIZE, CardDeck } from "./CardDeck";
+import { cardSpot, CARD_TIMING, playedCard } from "../../shared/cardMotion";
 export class TrucoTable {
   private r = new Resources();
   readonly group = new T.Group();
@@ -27,21 +28,33 @@ export class TrucoTable {
       t = GAME_TABLES.truco;
     this.group.position.set(t.x, 0, t.z);
     scene.add(this.group);
-    r.box(this.group, 0, 0.73, 0, 1.64, 0.13, 1.64, "#51392c", 0.1);
-    r.box(this.group, 0, 0.803, 0, 1.43, 0.018, 1.43, "#24605e", 0.07);
-    for (const x of [-0.61, 0.61])
-      for (const z of [-0.61, 0.61]) {
-        r.box(this.group, x, 0.34, z, 0.085, 0.68, 0.085, "#352b25", 0.025);
-        r.box(this.group, x, 0.1, z, 0.09, 0.09, 0.09, "#b39964", 0.01);
+    const side = t.half * 2,
+      wood = r.material("#5b3a28", 0.42),
+      dark = r.material("#2f211a", 0.5),
+      brass = r.material("#b8935a", 0.35, 0.75),
+      felt = r.material("#1f5f52", 0.96);
+    r.box(this.group, 0, 0.75, 0, side, 0.11, side, wood, 0.04);
+    r.box(this.group, 0, 0.8, 0, side - 0.15, 0.018, side - 0.15, brass, 0);
+    r.box(this.group, 0, 0.802, 0, side - 0.17, 0.02, side - 0.17, felt, 0);
+    const leg = t.half - 0.09;
+    for (const x of [-leg, leg])
+      for (const z of [-leg, leg]) {
+        r.cylinder(this.group, x, 0.36, z, 0.042, 0.026, 0.68, "#5b3a28");
+        r.cylinder(this.group, x, 0.05, z, 0.03, 0.026, 0.09, "#b39964");
       }
-    r.box(this.group, 0, 0.39, 0, 1.23, 0.07, 0.07, "#51392c");
-    r.box(this.group, 0, 0.39, 0, 0.07, 0.07, 1.23, "#51392c");
+    for (const [w, d, x, z] of [
+      [leg * 2, 0.04, 0, leg],
+      [leg * 2, 0.04, 0, -leg],
+      [0.04, leg * 2, leg, 0],
+      [0.04, leg * 2, -leg, 0],
+    ])
+      r.box(this.group, x, 0.66, z, w, 0.08, d, dark, 0);
     this.deck = new CardDeck(r);
     this.group.add(this.cards);
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 10; i++) {
       const card = this.deck.mesh();
-      card.rotation.x = -Math.PI / 2;
-      card.position.set(0.47, 0.824 + i * 0.003, -0.4);
+      card.rotation.set(-Math.PI / 2, 0, Math.sin(i * 7) * 0.025);
+      card.position.set(0.09, 0.814 + i * 0.0026, 0);
       this.group.add(card);
     }
     this.badge = r.label("TRUCO!", "#f9d588", 512, 112);
@@ -52,15 +65,30 @@ export class TrucoTable {
     this.boardCanvas.height = 160;
     this.boardTexture = r.keep(new T.CanvasTexture(this.boardCanvas));
     this.boardTexture.colorSpace = T.SRGBColorSpace;
-    r.box(this.group, 0, 0.9, -0.64, 0.025, 0.18, 0.025, "#b39964", 0);
+
     this.board = new T.Sprite(
       r.keep(
         new T.SpriteMaterial({ map: this.boardTexture, depthWrite: false }),
       ),
     );
-    this.board.position.set(0, 1.04, -0.64);
-    this.board.scale.set(0.7, 0.22, 1);
+    this.board.position.set(0, 1.98, 0);
+    this.board.scale.set(0.72, 0.225, 1);
     this.group.add(this.board);
+  }
+  // Players read the score in the HUD; the floating board is for onlookers.
+  setSign(visible: boolean) {
+    this.board.visible = visible;
+  }
+  // Cards fan out from the thumb, pivoting around their lower edge.
+  private fanCard(i: number, count: number) {
+    const angle = (i - (count - 1) / 2) * -0.24,
+      reach = CARD_SIZE.height * 0.62;
+    return {
+      x: -Math.sin(angle) * reach,
+      y: Math.cos(angle) * reach - reach,
+      z: 0.004 * i,
+      angle,
+    };
   }
   private rebuild(s: TrucoView, self: string) {
     this.cards.clear();
@@ -82,12 +110,9 @@ export class TrucoTable {
             : undefined;
       for (let i = 0; i < s.counts[seat]; i++) {
         const card = this.deck.mesh(visible?.[i]);
-        card.position.set(
-          (i - (s.counts[seat] - 1) / 2) * 0.13,
-          0.025 * Math.abs(i - 1),
-          0.006 * i,
-        );
-        card.rotation.z = (i - (s.counts[seat] - 1) / 2) * -0.13;
+        const place = this.fanCard(i, s.counts[seat]);
+        card.position.set(place.x, place.y, place.z);
+        card.rotation.z = place.angle;
         fan.add(card);
         if (seat === own) {
           card.userData.cardIndex = i;
@@ -98,7 +123,7 @@ export class TrucoTable {
     if (s.vira) {
       const vira = this.deck.mesh(s.vira);
       vira.rotation.x = -Math.PI / 2;
-      vira.position.set(0.4, 0.826, -0.02);
+      vira.position.set(-0.09, 0.815, 0);
       this.cards.add(vira);
     }
     s.played.forEach((trick, trickIndex) =>
@@ -161,8 +186,15 @@ export class TrucoTable {
     const t = GAME_TABLES.truco;
     for (const fan of this.fans) {
       const seat = tableSeat("truco", fan.seat),
-        anchor = hand(fan.seat, 0) ?? new T.Vector3(seat.x, 1, seat.z);
-      fan.group.position.copy(anchor).sub(this.group.position);
+        palm = hand(fan.seat, 1),
+        // The palm supports the lower corner; the fan rises in front of it.
+        offset = new T.Vector3(-0.045, 0.095, 0.012).applyAxisAngle(
+          new T.Vector3(0, 1, 0),
+          seat.yaw,
+        );
+      fan.group.visible = !!palm;
+      if (!palm) continue;
+      fan.group.position.copy(palm).add(offset).sub(this.group.position);
       fan.group.rotation.set(-0.4, seat.yaw + Math.PI, 0, "YXZ");
       if (s.partnerHand && fan.seat === (s.players.indexOf(self) + 2) % 4)
         fan.group.rotation.set(-Math.PI / 2, 0, 0);
@@ -178,13 +210,10 @@ export class TrucoTable {
               1,
             );
           const source = fan.group.worldToLocal(
-              hand(s.dealer, 1) ?? new T.Vector3(t.x + 0.47, 0.85, t.z - 0.4),
+              new T.Vector3(t.x + 0.09, 0.85, t.z),
             ),
-            target = new T.Vector3(
-              (i - (s.counts[fan.seat] - 1) / 2) * 0.13,
-              0.025 * Math.abs(i - 1),
-              0.006 * i,
-            );
+            place = this.fanCard(i, s.counts[fan.seat]),
+            target = new T.Vector3(place.x, place.y, place.z);
           card.visible = progress > 0;
           card.position.lerpVectors(source, target, progress);
           card.position.y += Math.sin(progress * Math.PI) * 0.14;
@@ -192,20 +221,20 @@ export class TrucoTable {
       }
     }
     for (const play of this.played) {
-      const progress = T.MathUtils.clamp((clock - play.at) / 550, 0, 1),
-        end = new T.Vector3(
-          (play.seat - 1.5) * 0.255,
-          0.83 + play.trick * 0.004,
-          (play.trick - 1) * 0.34,
-        ),
-        anchor = hand(play.seat, 1) ?? new T.Vector3(t.x, 1.02, t.z);
-      const start = anchor.clone().sub(this.group.position);
-      play.mesh.position.lerpVectors(start, end, progress);
-      play.mesh.position.y += Math.sin(progress * Math.PI) * 0.18;
+      const yaw = tableSeat("truco", play.seat).yaw + Math.PI,
+        spot = cardSpot(play.seat, play.trick),
+        card = playedCard(play.seat, play.trick, (clock - play.at) / 1000);
+      play.mesh.position.set(card.x, card.y, card.z).sub(this.group.position);
+      play.mesh.position.y = Math.max(
+        play.mesh.position.y,
+        spot.y + play.order * 0.0004,
+      );
+      // Upright while it leaves the fan, flat (and slightly askew) on the felt.
       play.mesh.rotation.set(
-        T.MathUtils.lerp(-0.4, -Math.PI / 2, progress),
-        0,
-        (play.seat - 1.5) * 0.06 * progress,
+        T.MathUtils.lerp(-0.4, -Math.PI / 2, Math.min(1, card.t * 1.25)),
+        yaw,
+        Math.sin(play.seat * 5 + play.trick * 3) * 0.09 * card.t,
+        "YXZ",
       );
     }
     const a = s.animation,

@@ -6,9 +6,9 @@
 
 ### Converse. Mostre. Fique por perto.
 
-## Novidades na versão 1.8.0 em preparação — Acabamento
+## Novidades na versão 1.8.0 publicada — Acabamento
 
-Código em preparação: **1.8.0**. Última publicação confirmada: **1.7.0**. Saída do build: `release/1.8.0/`.
+Código e última publicação confirmada: **1.8.0**. O [workflow de release](https://github.com/labarro/Voxy/actions/runs/51511023989) concluiu testes, geração, assinatura do catálogo, teste do executável empacotado e publicação; os cinco arquivos públicos, hashes, assinatura Ed25519, notas e endpoint de atualização foram conferidos. [Baixar a 1.8.0](https://github.com/labarro/Voxy/releases/tag/v1.8.0) · [Evidência da publicação](evidence/publication-1.8.0.json). Saída do build: `release/1.8.0/`.
 
 A 1.8.0 refina a experiência 3D da 1.7.0 sem mudar regras de jogos, voz, rede ou hospedagem.
 
@@ -23,7 +23,7 @@ A 1.8.0 refina a experiência 3D da 1.7.0 sem mudar regras de jogos, voz, rede o
 
 ## Novidades na versão 1.7.0 publicada — Social Polish
 
-Última publicação confirmada: **1.7.0**. O [workflow de release](https://github.com/labarro/Voxy/actions/runs/45282534302) concluiu testes, geração, assinatura do catálogo, teste do executável empacotado e publicação; os cinco arquivos públicos, hashes, assinatura Ed25519, notas e endpoint de atualização foram conferidos. [Baixar a 1.7.0](https://github.com/labarro/Voxy/releases/tag/v1.7.0) · [Evidência da publicação](evidence/publication-1.7.0.json). Saída do build: `release/1.7.0/`.
+Histórico publicado: **1.7.0**. O [workflow de release](https://github.com/labarro/Voxy/actions/runs/45282534302) concluiu testes, geração, assinatura do catálogo, teste do executável empacotado e publicação; os cinco arquivos públicos, hashes, assinatura Ed25519, notas e endpoint de atualização foram conferidos. [Baixar a 1.7.0](https://github.com/labarro/Voxy/releases/tag/v1.7.0) · [Evidência da publicação](evidence/publication-1.7.0.json). Saída do build: `release/1.7.0/`.
 
 A 1.7.0 corrige o lobby de transmissões, reformula a aba Amigos, adiciona GIF animado ao perfil e alinha a barra lateral, sobre a 1.6.0 Electron. Voz, PTT, webcam, sinalização, hospedagem, DMs, salas 3D e minijogos continuam os mesmos.
 
@@ -87,7 +87,7 @@ Um aplicativo desktop para Windows, com mídia P2P e sala hospedada no seu compu
 ![WebRTC P2P](https://img.shields.io/badge/WebRTC-P2P-68d6b1?style=flat-square)
 ![Até 10 participantes](https://img.shields.io/badge/at%C3%A9-10%20participantes-c9233c?style=flat-square)
 
-[⬇ Baixar Voxy 1.7.0](https://github.com/labarro/Voxy/releases/download/v1.7.0/Voxy-Setup-1.7.0-x64.exe) · [Instalar e conectar](INSTALACAO-E-CONEXAO.md) · [Atualizar o Voxy](GUIA-DE-ATUALIZACAO.md) · [Desenvolvimento](#desenvolvimento) · [Documentação](#documentação)
+[⬇ Baixar Voxy 1.8.0](https://github.com/labarro/Voxy/releases/download/v1.8.0/Voxy-Setup-1.8.0-x64.exe) · [Instalar e conectar](INSTALACAO-E-CONEXAO.md) · [Atualizar o Voxy](GUIA-DE-ATUALIZACAO.md) · [Desenvolvimento](#desenvolvimento) · [Documentação](#documentação)
 
 </div>
 

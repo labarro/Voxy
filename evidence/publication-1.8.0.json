@@ -1,0 +1,54 @@
+{
+  "version": "1.8.0",
+  "checkedAt": "2026-12-24T04:45:45.585Z",
+  "release": "https://github.com/labarro/Voxy/releases/tag/v1.8.0",
+  "publishedAt": "2026-12-24T04:42:38Z",
+  "tagCommit": "3389959f1c81288b22117a894a93138b3f588978",
+  "workflow": "https://github.com/labarro/Voxy/actions/runs/51511023989",
+  "signature": "Ed25519 verified against bundled trusted key",
+  "manifest": "SHA-512 matched signed catalog",
+  "notes": "current catalog entry matches source",
+  "endpoint": {
+    "url": "https://www.devbarros.com/voxy/updates/",
+    "version": "1.8.0",
+    "manifest": "matched"
+  },
+  "assets": [
+    {
+      "name": "Voxy-Setup-1.8.0-x64.exe",
+      "bytes": 130240022,
+      "sha256": "7ffa22a761476f045d11402e0cc6e6da39bc0aa2db912ecd3fa345a3dd26d15f",
+      "githubDigest": "sha256:7ffa22a761476f045d11402e0cc6e6da39bc0aa2db912ecd3fa345a3dd26d15f",
+      "sha512": "Rcaa/F2ErZM41bM+5eweHotR8wS8Fbff7+1VudoFcgwvI0P2Btrc5n0If92BQk3XfpBXWBSr4+d2FUdkqV9O5w=="
+    },
+    {
+      "name": "Voxy-Setup-1.8.0-x64.exe.blockmap",
+      "bytes": 136157,
+      "sha256": "1257f4aa56ea0860337c9e6b970dd0ce70e3d4e4aab27d2e6e3cba853f8fc6bb",
+      "githubDigest": "sha256:1257f4aa56ea0860337c9e6b970dd0ce70e3d4e4aab27d2e6e3cba853f8fc6bb",
+      "sha512": "/lpJLSzAbIeR701azWamW3+Z6+JTEK4My0EeVTCtV1i0QHPwk5A66mj0AeOwV1DgJT/NI9LAke9yJoIJiKCzzg=="
+    },
+    {
+      "name": "latest.yml",
+      "bytes": 345,
+      "sha256": "1f9c42928002f775701f0e2b133c42654be59c77e6ee9a2c6e515466f176528f",
+      "githubDigest": "sha256:1f9c42928002f775701f0e2b133c42654be59c77e6ee9a2c6e515466f176528f",
+      "sha512": "QgbEp9GFaNO1McwFy/V4krlIQAJ5rAa9MAfyOwjWnR/RbQ+ZIk1sr4wpY3VsVZ/wKJMGXey8qcGNNEwLgl12ng=="
+    },
+    {
+      "name": "voxy-release.json",
+      "bytes": 48703,
+      "sha256": "3632cf652a3c60beadfe68b4dcbe2f662f065fb5f602a159192b2e4a2d975f68",
+      "githubDigest": "sha256:3632cf652a3c60beadfe68b4dcbe2f662f065fb5f602a159192b2e4a2d975f68",
+      "sha512": "bgEl3XbjzXyu9/KeYKy0vC7NrJPFp3NiAb6JZ+uXB17og6VYygey1YDgI2pcM7yj1b7QRbOgbPMDDt1MLUYeuA=="
+    },
+    {
+      "name": "SHA256SUMS.txt",
+      "bytes": 91,
+      "sha256": "0f4c4ab2a6de14c45fe8ddc79b0087b7455f540cc729666aa9931edfff6bc8e9",
+      "githubDigest": "sha256:0f4c4ab2a6de14c45fe8ddc79b0087b7455f540cc729666aa9931edfff6bc8e9",
+      "sha512": "vcMN6+qEPf63rTkRjTgOg3lMWByQ+MgnHXVL8DDSX0uzHveB4nuFufvGJ+AucxqRRr2bCPJGs5fcnUXurN/lTg=="
+    }
+  ],
+  "nsisInstallation": "not run on personal installation"
+}

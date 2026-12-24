@@ -20,7 +20,8 @@ async function main() {
   const root = resolve("test-results", "updater-native-" + Date.now());
   mkdirSync(root, { recursive: true });
   const base = resolve("release", version),
-    oldBase = resolve("release", "0.3.0"),
+    previous = process.env.VOXY_UPDATE_FROM ?? "1.7.0",
+    oldBase = resolve("release", previous),
     name = `Voxy-Setup-${version}-x64.exe`;
   const data = readFileSync(join(base, name)),
     blockmap = readFileSync(join(base, name + ".blockmap")),
@@ -28,11 +29,11 @@ async function main() {
   const cache = join(root, "updater-test");
   mkdirSync(cache, { recursive: true });
   copyFileSync(
-    join(oldBase, "Voxy-Setup-0.3.0-x64.exe"),
+    join(oldBase, `Voxy-Setup-${previous}-x64.exe`),
     join(cache, "installer.exe"),
   );
   copyFileSync(
-    join(oldBase, "Voxy-Setup-0.3.0-x64.exe.blockmap"),
+    join(oldBase, `Voxy-Setup-${previous}-x64.exe.blockmap`),
     join(cache, "current.blockmap"),
   );
   const config = join(root, "app-update.yml");
@@ -127,7 +128,7 @@ async function main() {
   let installerInvoked = false;
   const makeController = (cacheRoot: string, notify: (state: any) => void) =>
     new RemoteUpdates({
-      version: "0.3.0",
+      version: previous,
       packaged: true,
       cachePath: join(cacheRoot, "history.json"),
       trust: {
@@ -141,7 +142,7 @@ async function main() {
       },
       factory: () => {
         const native = new NsisUpdater(null, {
-          version: "0.3.0",
+          version: previous,
           name: "Voxy test",
           isPackaged: true,
           appUpdateConfigPath: config,
@@ -206,7 +207,7 @@ async function main() {
     const fallbackRoot = join(root, "fallback");
     mkdirSync(join(fallbackRoot, "updater-test"), { recursive: true });
     copyFileSync(
-      join(oldBase, "Voxy-Setup-0.3.0-x64.exe.blockmap"),
+      join(oldBase, `Voxy-Setup-${previous}-x64.exe.blockmap`),
       join(fallbackRoot, "updater-test", "current.blockmap"),
     );
     const fallback = makeController(fallbackRoot, () => {});

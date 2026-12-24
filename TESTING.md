@@ -23,6 +23,8 @@ Sobre a 1.7.0 publicada. Clientes Electron reais em loopback, host real, perfis 
 
 O cálculo das poses de dez pessoas subiu de cerca de 0,20 para 0,86 ms por quadro (paradas) e de 0,18 para 0,49 ms (sentadas). Ao sair, geometrias e texturas voltam a zero. No aplicativo (uma pessoa, uma execução por versão, feita pouco antes dos últimos ajustes de assento e interface): Home 570 → 568 MiB, voz 629 → 635 MiB, sala 3D 868 → 828 MiB, depois de cinco ciclos de entrar e sair 814 → 806 MiB; CPU na sala 3D perto de 4% nas duas. Diferenças de RAM dessa ordem estão dentro da variação entre execuções. Renderização por software não foi medida de novo.
 
+**Pacote e atualização:** `test:packaged` passou no executável 1.8.0 gerado localmente (perfil, segredo, histórico e DMs preservados entre reinícios). `test:updater` agora parte do instalador público 1.7.0, com hash conferido, em vez do 0.3.0: atualização diferencial com 4,3 MB baixados de 130 MB, e o download completo como alternativa. O teste não executa o instalador.
+
 **Capturas:** `evidence/3d-1.8/before` e `after`, com os mesmos roteiros. As de mesas, poses e bebidas em `before` são da 1.7.0; as `env-*` foram feitas logo antes da nova iluminação, já com os tapetes rebaixados da 1.8.0. `after/app` vem do aplicativo real.
 
 **Pendências:** GPUs integradas, dez pessoas reais, computadores distintos pela VPN e instalação NSIS sobre uma instalação pessoal.

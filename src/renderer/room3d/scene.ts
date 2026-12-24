@@ -77,7 +77,7 @@ type PersonModel = {
 
 export class SocialScene {
   private scene = new T.Scene();
-  private camera = new T.PerspectiveCamera(55, 1, 0.12, 80);
+  private camera = new T.PerspectiveCamera(55, 1, 0.12, 130);
   private renderer: T.WebGLRenderer;
   private rig = new RoomCamera(this.camera);
   private assets = new RoomAssets();

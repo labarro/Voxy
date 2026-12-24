@@ -1,4 +1,5 @@
 import * as T from "three";
+import { flames } from "./glow";
 import { Resources } from "./resources";
 import type { RoomEnvironment } from "./environment";
 import { buildBar, makeScreen, placeSeats } from "./environment";
@@ -451,21 +452,8 @@ export function buildRooftop(scene: T.Scene): RoomEnvironment {
   }
   stones.userData.dynamic = true;
   pit.add(stones);
-  const flame = new T.Mesh(
-    r.keep(new T.ConeGeometry(0.35, 0.8, 12, 1, true)),
-    r.keep(
-      new T.MeshBasicMaterial({
-        color: "#ff9a3c",
-        transparent: true,
-        opacity: 0.75,
-        blending: T.AdditiveBlending,
-        depthWrite: false,
-        side: T.DoubleSide,
-      }),
-    ),
-  );
-  flame.position.y = 0.8;
-  flame.userData.dynamic = true;
+  const flame = flames(r, 1.05, 1.15);
+  flame.position.y = 0.4;
   pit.add(flame);
   const fire = new T.PointLight("#ff8c3a", 22, 8, 2);
   fire.position.y = 1.2;

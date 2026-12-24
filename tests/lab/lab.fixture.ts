@@ -138,7 +138,12 @@ function sheet(
         const i = k * cams.length + j,
           x = (i % c) * tw,
           y = H - (Math.floor(i / c) + 1) * th;
-        const camera = new T.PerspectiveCamera(cam[6] ?? 45, tw / th, 0.05, 80);
+        const camera = new T.PerspectiveCamera(
+          cam[6] ?? 45,
+          tw / th,
+          0.05,
+          130,
+        );
         camera.position.set(cam[0], cam[1], cam[2]);
         camera.lookAt(cam[3], cam[4], cam[5]);
         renderer.setViewport(x, y, tw, th);
@@ -166,6 +171,14 @@ const tcam = (kind: "truco" | "chess", i: number): Cam => {
   ];
 };
 w.lab = {
+  // Empty room seen from several angles.
+  async view(a: { preset: RoomPreset; cams: Cam[] }) {
+    await room(a.preset);
+    env!.key.castShadow = true;
+    renderer.shadowMap.needsUpdate = true;
+    sheet(a.cams, [0], () => {}, 0);
+    return [];
+  },
   async load() {
     await assets.load(() => {});
   },

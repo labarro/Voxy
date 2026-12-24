@@ -383,81 +383,190 @@ export class SocialAvatar {
       }),
     );
     const foam = r.material("#f6efe0", 0.9);
+    const lathe = (points: number[][], material: T.Material, y = 0) => {
+      const mesh = new T.Mesh(
+        r.keep(
+          new T.LatheGeometry(
+            points.map(([x, h]) => new T.Vector2(x, h)),
+            28,
+          ),
+        ),
+        material,
+      );
+      mesh.position.y = y;
+      mesh.castShadow = true;
+      g.add(mesh);
+      return mesh;
+    };
     if (kind === "can") {
-      const body = r.keep(new T.CylinderGeometry(0.03, 0.03, 0.11, 20));
-      const label = r.keep(this.canTexture());
-      const m = new T.Mesh(
-        body,
+      const metal = r.material("#c9ccd1", 0.28, 0.9);
+      // Printed wall between a tapered base and neck, then rim, lid and tab.
+      const wall = new T.Mesh(
+        r.keep(new T.CylinderGeometry(0.03, 0.03, 0.094, 28, 1, true)),
         r.keep(
           new T.MeshStandardMaterial({
-            map: label,
-            roughness: 0.32,
-            metalness: 0.75,
+            map: r.keep(this.canTexture()),
+            roughness: 0.34,
+            metalness: 0.6,
           }),
         ),
       );
-      g.add(m);
-      const lid = new T.Mesh(
-        r.keep(new T.CylinderGeometry(0.027, 0.03, 0.008, 20)),
-        r.material("#c9ccd1", 0.3, 0.9),
+      wall.castShadow = true;
+      g.add(wall);
+      lathe(
+        [
+          [0, -0.055],
+          [0.022, -0.055],
+          [0.025, -0.058],
+          [0.03, -0.047],
+        ],
+        metal,
       );
-      lid.position.y = 0.059;
-      g.add(lid);
+      lathe(
+        [
+          [0.03, 0.047],
+          [0.0255, 0.057],
+          [0.0262, 0.0605],
+          [0.0245, 0.0605],
+          [0.0238, 0.057],
+          [0, 0.057],
+        ],
+        metal,
+      );
+      const mouth = new T.Mesh(
+        r.keep(new T.CircleGeometry(0.0075, 16)),
+        r.material("#15171b", 0.9),
+      );
+      mouth.rotation.x = -Math.PI / 2;
+      mouth.scale.x = 1.25;
+      mouth.position.set(0, 0.0574, -0.0135);
+      g.add(mouth);
+      const tab = new T.Mesh(
+        r.keep(new T.TorusGeometry(0.0055, 0.0014, 6, 16)),
+        metal,
+      );
+      tab.rotation.x = Math.PI / 2;
+      tab.scale.y = 1.5;
+      tab.position.set(0, 0.0588, 0.004);
+      g.add(tab);
     } else if (kind === "bottle") {
-      const profile = [
-        [0, 0],
-        [0.03, 0],
-        [0.031, 0.004],
-        [0.031, 0.12],
-        [0.024, 0.15],
-        [0.012, 0.18],
-        [0.012, 0.215],
-        [0.014, 0.22],
-        [0.0, 0.222],
-      ].map(([x, y]) => new T.Vector2(x, y));
-      const shape = r.keep(new T.LatheGeometry(profile, 18));
-      const m = new T.Mesh(shape, glass);
-      m.position.y = -0.09;
-      g.add(m);
+      lathe(
+        [
+          [0.0275, 0.006],
+          [0.0285, 0.112],
+          [0, 0.112],
+        ],
+        beer,
+        -0.09,
+      );
+      lathe(
+        [
+          [0, 0.004],
+          [0.024, 0],
+          [0.029, 0.002],
+          [0.031, 0.008],
+          [0.031, 0.116],
+          [0.028, 0.135],
+          [0.018, 0.158],
+          [0.0125, 0.175],
+          [0.0118, 0.208],
+          [0.0142, 0.21],
+          [0.0142, 0.216],
+          [0.012, 0.222],
+          [0.0095, 0.222],
+          [0.0095, 0.17],
+        ],
+        glass,
+        -0.09,
+      );
       const label = new T.Mesh(
-        r.keep(new T.CylinderGeometry(0.0315, 0.0315, 0.06, 18, 1, true)),
-        r.material("#efe3c4", 0.7),
+        r.keep(new T.CylinderGeometry(0.0314, 0.0314, 0.058, 28, 1, true)),
+        r.keep(
+          new T.MeshStandardMaterial({
+            map: r.keep(this.labelTexture()),
+            roughness: 0.75,
+          }),
+        ),
       );
       label.position.y = -0.03;
       g.add(label);
-      const cap = new T.Mesh(
-        r.keep(new T.CylinderGeometry(0.0135, 0.0135, 0.008, 12)),
-        r.material("#c6a64b", 0.35, 0.8),
-      );
-      cap.position.y = 0.13;
-      g.add(cap);
     } else {
-      const cup = r.keep(
-        new T.CylinderGeometry(0.042, 0.038, 0.13, 20, 1, true),
-      );
-      const m = new T.Mesh(cup, glass);
-      g.add(m);
-      const liquid = new T.Mesh(
-        r.keep(new T.CylinderGeometry(0.039, 0.035, 0.1, 20)),
-        beer,
-      );
-      liquid.position.y = -0.012;
-      g.add(liquid);
-      const head = new T.Mesh(
-        r.keep(new T.CylinderGeometry(0.041, 0.04, 0.02, 20)),
-        foam,
-      );
-      head.position.y = 0.048;
-      g.add(head);
-      const handle = new T.Mesh(
-        r.keep(new T.TorusGeometry(0.03, 0.008, 8, 16, Math.PI * 1.1)),
+      // Thick-walled mug with a heavy base.
+      lathe(
+        [
+          [0, -0.065],
+          [0.037, -0.065],
+          [0.041, -0.061],
+          [0.042, -0.05],
+          [0.0425, 0.062],
+          [0.0415, 0.065],
+          [0.0395, 0.063],
+          [0.0375, -0.046],
+          [0, -0.05],
+        ],
         glass,
       );
-      handle.rotation.z = -Math.PI / 2 - 0.15;
-      handle.position.set(0.05, 0, 0);
+      lathe(
+        [
+          [0, -0.047],
+          [0.0365, -0.044],
+          [0.0385, 0.036],
+          [0, 0.036],
+        ],
+        beer,
+      );
+      lathe(
+        [
+          [0.0385, 0.036],
+          [0.0392, 0.056],
+          [0.034, 0.064],
+          [0.018, 0.067],
+          [0, 0.066],
+        ],
+        foam,
+      );
+      const handle = new T.Mesh(
+        r.keep(
+          new T.TubeGeometry(
+            new T.CatmullRomCurve3([
+              new T.Vector3(0.04, 0.043, 0),
+              new T.Vector3(0.066, 0.041, 0),
+              new T.Vector3(0.078, 0.018, 0),
+              new T.Vector3(0.076, -0.016, 0),
+              new T.Vector3(0.062, -0.038, 0),
+              new T.Vector3(0.04, -0.041, 0),
+            ]),
+            22,
+            0.0068,
+            10,
+          ),
+        ),
+        glass,
+      );
+      handle.castShadow = true;
       g.add(handle);
     }
     return g;
+  }
+  private labelTexture() {
+    const c = document.createElement("canvas");
+    c.width = 256;
+    c.height = 96;
+    const ctx = c.getContext("2d")!;
+    ctx.fillStyle = "#efe3c4";
+    ctx.fillRect(0, 0, 256, 96);
+    ctx.fillStyle = "#2f5a63";
+    ctx.fillRect(0, 6, 256, 5);
+    ctx.fillRect(0, 85, 256, 5);
+    ctx.textAlign = "center";
+    ctx.font = "700 26px system-ui";
+    for (const x of [64, 192]) {
+      ctx.fillText("VOXY", x, 52);
+      ctx.fillRect(x - 26, 62, 52, 3);
+    }
+    const t = new T.CanvasTexture(c);
+    t.colorSpace = T.SRGBColorSpace;
+    return t;
   }
   private canTexture() {
     const c = document.createElement("canvas");

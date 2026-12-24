@@ -1047,7 +1047,7 @@ function hatClamp(p: Prepared, g: T.BufferGeometry, hat: string | undefined) {
   const out = g.clone(),
     pos = out.getAttribute("position");
   const c = p.headCenter,
-    brim = p.eyeL.y + (hat === "beanie" ? 0.03 : 0.045),
+    brim = p.eyeL.y + (hat === "beanie" ? 0.05 : 0.055),
     limit = p.headRadius + (hat === "beanie" ? 0.012 : 0.008);
   const v = new T.Vector3();
   for (let i = 0; i < pos.count; i++) {
@@ -1787,7 +1787,7 @@ export function accessoryParts(p: Prepared, a: Avatar3D): Part[] {
           Math.PI * 0.55,
         );
         g.scale(1.02, 1.08, 1.04);
-        g.translate(c.x, eyeY + 0.012, c.z - 0.006);
+        g.translate(c.x, eyeY + 0.034, c.z - 0.006);
         const cuff = new T.CylinderGeometry(
           r + 0.021,
           r + 0.024,
@@ -1796,7 +1796,7 @@ export function accessoryParts(p: Prepared, a: Avatar3D): Part[] {
           1,
           true,
         );
-        cuff.translate(c.x, eyeY + 0.044, c.z - 0.006);
+        cuff.translate(c.x, eyeY + 0.066, c.z - 0.006);
         const m = merge([g, cuff]);
         g.dispose();
         cuff.dispose();
@@ -1820,24 +1820,35 @@ export function accessoryParts(p: Prepared, a: Avatar3D): Part[] {
           Math.PI * 0.5,
         );
         crown.scale(1.02, 0.95, 1.05);
-        crown.translate(c.x, eyeY + 0.035, c.z - 0.004);
+        crown.translate(c.x, eyeY + 0.048, c.z - 0.004);
+        return crown;
+      },
+      0.85,
+    );
+  if (list.has("cap"))
+    add(
+      "cap-brim",
+      `#${new T.Color(hatColor).multiplyScalar(0.62).getHexString()}`,
+      "cloth",
+      () => {
+        // Curved visor that starts on the forehead and shades the eyes.
         const brim = new T.CylinderGeometry(
-          0.085,
-          0.085,
-          0.008,
-          22,
-          1,
-          false,
-          -Math.PI / 2,
-          Math.PI,
-        );
-        brim.scale(1, 1, 0.95);
-        brim.rotateX(0.12);
-        brim.translate(c.x, eyeY + 0.036, c.z + r * 0.88);
-        const m = merge([crown, brim]);
-        crown.dispose();
-        brim.dispose();
-        return m;
+            0.092,
+            0.092,
+            0.007,
+            28,
+            1,
+            false,
+            -Math.PI / 2,
+            Math.PI,
+          ),
+          pos = brim.getAttribute("position");
+        for (let i = 0; i < pos.count; i++)
+          pos.setY(i, pos.getY(i) - (pos.getX(i) / 0.092) ** 2 * 0.016);
+        brim.computeVertexNormals();
+        brim.rotateX(0.16);
+        brim.translate(c.x, eyeY + 0.056, front - 0.036);
+        return brim;
       },
       0.85,
     );
@@ -1877,8 +1888,8 @@ export function accessoryParts(p: Prepared, a: Avatar3D): Part[] {
         const parts = [-1, 1].map((s) => {
           const g = new T.TorusGeometry(0.009, 0.0022, 6, 14);
           g.rotateY(Math.PI / 2);
-          const e = ear(s);
-          g.translate(e.x + s * 0.002, e.y - 0.042, e.z + 0.006);
+          const e = lobe(s);
+          g.translate(e.x, e.y - 0.007, e.z);
           return g;
         });
         const g = merge(parts);
@@ -1888,6 +1899,19 @@ export function accessoryParts(p: Prepared, a: Avatar3D): Part[] {
       0.25,
       0.9,
     );
+  // The lobe is measured on the mesh: both heads place their ears differently.
+  function lobe(s: number) {
+    const best = new T.Vector3(0, eyeY - 0.045, c.z);
+    for (let i = 0; i < p.world.length / 3; i++) {
+      const x = p.world[i * 3] * s,
+        y = p.world[i * 3 + 1],
+        z = p.world[i * 3 + 2];
+      if (y > eyeY - 0.034 || y < eyeY - 0.056 || Math.abs(z - c.z) > 0.06)
+        continue;
+      if (x > best.x * s) best.set(x * s, y, z);
+    }
+    return best;
+  }
   // Body-mounted accessories.
   const neck = p.rest.get("neck_01")!;
   if (list.has("necklace"))

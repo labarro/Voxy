@@ -1,4 +1,5 @@
 import * as T from "three";
+import { lightBeam, wallWash } from "./glow";
 import type { RoomPreset } from "../../shared/types";
 import { BAR, barStools, seats, type Seat } from "../../shared/room3d";
 import { Resources } from "./resources";
@@ -718,7 +719,7 @@ export function buildEnvironment(
   shell(-13.05, 3.1, 1, 0.22, 6.3, 24.6);
   shell(13.05, 3.1, 1, 0.22, 6.3, 24.6);
   shell(0, 3.1, 13.15, 26.2, 6.3, 0.22);
-  const ceilingMat = kit.paint(cinema ? "#14111c" : "#3a322b", 0.95);
+  const ceilingMat = kit.paint(cinema ? "#14111c" : "#6b5a4b", 0.95);
   const ceiling = shell(0, 6.17, 1, 26.3, 0.24, 24.8, ceilingMat);
   ceiling.name = "solid-ceiling";
   for (const w of walls) (w.material as T.Material).side = T.DoubleSide;
@@ -764,6 +765,18 @@ export function buildEnvironment(
         false,
       );
       cove.rotation.y = ry;
+      // The cove washes the wall below it and the ceiling above.
+      const inside = ry
+          ? new T.Vector3(-Math.sign(x), 0, 0)
+          : new T.Vector3(0, 0, -Math.sign(z)),
+        down = wallWash(r, "strip", w, 2.2, "#ffb873", 0.2);
+      down.position.set(x + inside.x * 0.05, 4.5, z + inside.z * 0.05);
+      down.rotation.y = ry;
+      decor.add(down);
+      const over = wallWash(r, "strip", w, 3.4, "#ffb873", 0.22);
+      over.rotation.set(Math.PI / 2, 0, Math.atan2(inside.x, -inside.z), "XYZ");
+      over.position.set(x + inside.x * 1.7, 6.03, z + inside.z * 1.7);
+      decor.add(over);
       const cornice = kit.mesh(
         decor,
         kit.rbox(w, 0.22, 0.2, 0.02, 1),
@@ -827,6 +840,21 @@ export function buildEnvironment(
           false,
         ).rotation.z = (side * Math.PI) / 2;
       }
+    const wash = wallWash(r, "spot", 2.5, 4.4, "#ff9d5c", 0.34),
+      washes = new T.InstancedMesh(
+        wash.geometry as T.PlaneGeometry,
+        wash.material as T.Material,
+        14,
+      );
+    for (let i = 0; i < 14; i++) {
+      const side = i < 7 ? -1 : 1;
+      m.position.set(side * 12.78, 3.7, -6.7 + (i % 7) * 2.6);
+      m.rotation.set(0, (-side * Math.PI) / 2, 0);
+      m.updateMatrix();
+      washes.setMatrixAt(i, m.matrix);
+    }
+    washes.userData.dynamic = true;
+    decor.add(washes);
     // star ceiling: one points cloud
     const stars = new Float32Array(900 * 3);
     let s = 7;
@@ -841,7 +869,7 @@ export function buildEnvironment(
         r.keep(
           new T.PointsMaterial({
             color: "#fff2d8",
-            size: 0.045,
+            size: 0.028,
             sizeAttenuation: true,
           }),
         ),
@@ -930,18 +958,7 @@ export function buildEnvironment(
       13.0,
       false,
     );
-    const beam = new T.Mesh(
-      r.keep(new T.ConeGeometry(2.8, 23.5, 24, 1, true)),
-      r.keep(
-        new T.MeshBasicMaterial({
-          color: "#a9b6ff",
-          transparent: true,
-          opacity: 0.035,
-          depthWrite: false,
-          side: T.DoubleSide,
-        }),
-      ),
-    );
+    const beam = lightBeam(r, 2.8, 23.5, "#a9b6ff", 0.16);
     beam.position.set(0, 3.9, 1.2);
     beam.rotation.x = -Math.PI / 2 + 0.03;
     decor.add(beam);

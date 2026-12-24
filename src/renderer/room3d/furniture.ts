@@ -1040,23 +1040,33 @@ export class Kit {
         ctx.strokeRect(22, 22, s - 44, s - 44);
         ctx.lineWidth = 3;
         ctx.strokeRect(42, 42, s - 84, s - 84);
-        ctx.fillStyle = colors[2];
-        for (let i = 0; i < 8; i++) {
-          ctx.globalAlpha = 0.5;
-          const x = 80 + random() * (s - 160),
-            y = 80 + random() * (s - 160);
-          ctx.beginPath();
-          ctx.ellipse(
-            x,
-            y,
-            30 + random() * 70,
-            8 + random() * 16,
-            random() * 3,
-            0,
-            Math.PI * 2,
-          );
-          ctx.fill();
-        }
+        // Woven field: an orderly repeat of small diamonds inside a fine frame.
+        ctx.strokeStyle = colors[2];
+        ctx.lineWidth = 2;
+        ctx.globalAlpha = 0.55;
+        ctx.strokeRect(60, 60, s - 120, s - 120);
+        const cells = 7,
+          step = (s - 150) / cells;
+        for (let i = 0; i < cells; i++)
+          for (let j = 0; j < cells; j++) {
+            const x = 75 + (i + 0.5) * step,
+              y = 75 + (j + 0.5) * step,
+              size = step * ((i + j) % 2 ? 0.16 : 0.34);
+            ctx.globalAlpha = (i + j) % 2 ? 0.4 : 0.28;
+            ctx.beginPath();
+            ctx.moveTo(x, y - size);
+            ctx.lineTo(x + size, y);
+            ctx.lineTo(x, y + size);
+            ctx.lineTo(x - size, y);
+            ctx.closePath();
+            if ((i + j) % 2) {
+              ctx.fillStyle = colors[2];
+              ctx.fill();
+            } else {
+              ctx.strokeStyle = colors[1];
+              ctx.stroke();
+            }
+          }
         ctx.globalAlpha = 1;
         const img = ctx.getImageData(0, 0, s, s);
         for (let i = 0; i < img.data.length; i += 4) {
